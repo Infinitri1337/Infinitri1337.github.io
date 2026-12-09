@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#17583c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Durak</title>
+<meta name="description" content="Durak, das russische Kartenspiel, als Web-App fürs Handy. Man spielt gegen den Computer in drei Stärken oder online gegen einen Freund in einem Raum mit vierstelligem Code, mit Reaktionen und Online-Anzeige. Grüner Kartentisch mit Talon, Trumpf, Bito-Stapel, aufgefächerter Hand, Drag and Drop und fliegenden Karten. Auch bekannt als Dummkopf, Podkidnoy oder Perevodnoy.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="icon" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Kneipentisch – schnell, frech, freundlich
+   IDEA: ein echter Spieltisch mit Filz; die Karten selbst sind die Bedienung
+   PICTURE: Talon mit Trumpf, Kartenpaare, Bito-Stapel, gefächerte Hand
+   COLOUR and TYPE: Filzgrün, Kartenweiß, Signalrot, Gold als Akzent; Oswald + Inter
+   LAYOUT: Gegner oben, Tisch Mitte, Aktionen und Hand unten, ein Bildschirm */
+:root{color-scheme:light dark;--felt:light-dark(#1f7049,#134430);--felt2:light-dark(#145236,#0b2a1d);--card:#fbfaf6;--ink:#f3f1e8;--dim:light-dark(#cfe5d7,#a3c4b2);--red:#d23b33;--blk:#1b1d1c;--gold:#f2c94c;--cw:clamp(48px,13.5vw,76px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 75% at 50% 42%,var(--felt),var(--felt2));color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);user-select:none;-webkit-user-select:none}
+h1,h2,.ttl{font-family:Oswald,Impact,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button{font:600 16px Inter,sans-serif;min-height:44px;border-radius:12px;border:0;padding:0 18px;cursor:pointer;color:var(--blk);background:var(--card)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--red);color:#fff}.ghost{background:transparent;color:var(--ink);border:2px solid color-mix(in srgb,var(--ink) 40%,transparent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{height:100%;display:flex;flex-direction:column;max-width:760px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px 4px}
+.bar h1{font-size:28px;flex:1}.bar h1 span{color:var(--gold)}
+.bar .room{font-size:14px;color:var(--dim)}
+.bar button{min-height:40px;padding:0 14px;font-size:14px}.bar .ico{width:40px;padding:0;display:grid;place-items:center;font:600 18px Oswald,sans-serif}
+</style>
+<div class="app">
+<header class="bar"><h1>Durak<span>.</span></h1><span class="room" id="roomTag"></span><button class="ghost ico" id="bRules" aria-label="Regeln">?</button><button class="ghost ico" id="bSnd" aria-label="Ton an oder aus"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="sndW" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="sndX" d="M16 9l6 6M22 9l-6 6" hidden/></svg></button><button class="ghost" id="bMenu" hidden>Menü</button></header>
+
+<style>
+.lobby{flex:1;overflow:auto;padding:4px 18px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+.hero{flex:none;height:150px;position:relative}
+.hero .card{position:absolute;top:16px;transform-origin:50% 120%;--cw:78px}
+.lobby h2{font-size:36px;text-wrap:balance}
+.lobby p{margin:0;color:var(--dim);max-width:60ch}
+.panel{background:color-mix(in srgb,#000 22%,transparent);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel label{font-size:14px;color:var(--dim)}
+input{font:600 17px Inter,sans-serif;min-height:48px;border-radius:12px;border:0;padding:0 14px;width:100%;background:var(--card);color:var(--blk)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 130px}
+#code{text-transform:uppercase;letter-spacing:.25em;font-family:Oswald,sans-serif}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0003;border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:40px;background:transparent;color:var(--ink);font-size:15px;padding:0 6px}
+.seg button[aria-checked=true]{background:var(--card);color:var(--blk)}
+.chk{display:flex;gap:10px;align-items:flex-start;color:var(--ink)!important;font-size:15px!important;cursor:pointer}.chk input{width:22px;height:22px;min-height:0;flex:none;margin:1px 0 0;accent-color:var(--red)}
+.err{color:#ffd1cc;font-size:14px;min-height:1em}
+.note,.stats{font-size:13px;color:var(--dim)}
+</style>
+<main class="lobby" id="lobby">
+  <div class="hero" id="hero"></div>
+  <h2>Wer bleibt der Durak?</h2>
+  <p>36 Karten, ein Trumpf, keine Gnade. Gegen den Computer oder online gegen einen Freund auf seinem Handy.</p>
+  <div class="panel">
+    <label for="name">Dein Name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="z. B. Meister">
+    <label class="chk"><input type="checkbox" id="optTr"> <span><b>Mit Schieben</b> (Perevodnoy) – für Computer-Spiele und neue Räume</span></label>
+  </div>
+  <div class="panel">
+    <div class="ttl" style="font-size:22px">Gegen den Computer</div>
+    <div class="seg" role="radiogroup" aria-label="Stärke" id="lvl"><button role="radio" data-l="easy">Locker</button><button role="radio" data-l="normal">Normal</button><button role="radio" data-l="hard">Profi</button></div>
+    <button class="pri" id="bBot">Spiel starten</button>
+    <div class="stats" id="botStats"></div>
+  </div>
+  <div class="panel">
+    <div class="ttl" style="font-size:22px">Online gegeneinander</div>
+    <button id="bCreate">Neuen Raum erstellen</button>
+    <div class="row"><input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" aria-label="Raumcode"><button id="bJoin">Beitreten</button></div>
+    <button class="ghost" id="bResume" hidden></button>
+    <div class="err" id="err"></div>
+    <div class="note" id="onlineNote">Verbinde mit dem Server …</div>
+  </div>
+</main>
+
+<style>
+.game{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.opp{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 10px 4px;position:relative}
+.opp .who{font-size:14px;color:var(--dim);display:flex;align-items:center;gap:6px}.opp .who b{color:var(--ink)}
+.dot{width:9px;height:9px;border-radius:50%;background:#8a8;flex:none}.dot.on{background:#5ef08f;box-shadow:0 0 0 3px #5ef08f33}
+.backs{display:flex;justify-content:center;height:calc(var(--cw)*.95);align-items:flex-start}
+.backs .back{--cw:clamp(34px,9vw,52px)}
+.backs .back+.back{margin-left:calc(var(--cw)*-.62)}
+.score{font-size:12px;color:var(--dim)}.score b{color:var(--gold);font-weight:600}
+.mid{flex:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;padding:0 8px;min-height:0}
+.deckbox{position:relative;width:calc(var(--cw)*1.5);height:calc(var(--cw)*1.75)}
+.deckbox .tr{position:absolute;left:calc(var(--cw)*.42);top:0;rotate:90deg}
+.deckbox .dk{position:absolute;left:0;top:0;box-shadow:2px 2px 0 #0004,4px 4px 0 #0003,6px 6px 0 #0002}
+.deckbox .n,.pile .n{position:absolute;left:0;top:calc(var(--cw)*1.45);width:var(--cw);text-align:center;font:600 12px Inter;color:var(--dim)}
+.deckbox .ts{position:absolute;left:0;top:calc(var(--cw)*.35);width:var(--cw);text-align:center;font-size:34px;line-height:1}
+.pile{position:relative;width:calc(var(--cw)*1.05);height:calc(var(--cw)*1.75)}
+.pile .back{position:absolute;left:0;top:0;--cw:clamp(40px,11vw,62px)}
+.pile .empty{width:clamp(40px,11vw,62px);aspect-ratio:1/1.4;border:2px dashed #ffffff40;border-radius:8px}
+.table{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:12px 4px;min-height:calc(var(--cw)*1.8);height:100%;border-radius:18px;transition:background .15s}
+.table.drop{background:#ffffff14;outline:2px dashed #ffffff55;outline-offset:-4px}
+.pair{position:relative;width:calc(var(--cw) + 14px);height:calc(var(--cw)*1.4 + 20px)}
+.pair .card{position:absolute;left:0;top:0}.pair .card.d{left:14px;top:20px;rotate:8deg}
+.pair.tgt>.card:first-child,.pair.hov>.card:first-child{outline:3px solid var(--gold);outline-offset:2px}
+.pair.tgt>.card:first-child{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{outline-color:transparent}}
+.status{text-align:center;padding:4px 12px;font-weight:600;min-height:2.7em;text-wrap:balance}
+.status small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.acts{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:0 10px 4px;min-height:50px}
+.acts button{min-width:104px}
+.acts .sm{min-width:0;padding:0 14px;background:#0003;color:var(--ink)}
+.emo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:0 10px 6px}
+.emo button{min-height:36px;font-size:14px;padding:0 12px;background:#0004;color:var(--ink);border-radius:18px}
+.hand{display:flex;justify-content:center;align-items:flex-end;height:calc(var(--cw)*1.4 + 62px + env(safe-area-inset-bottom));padding:0 10px calc(30px + env(safe-area-inset-bottom));touch-action:none;--ov:0px}
+.hand .card+.card{margin-left:var(--ov)}
+.hand .card{transform:translateY(calc(var(--y,0px) + var(--lift,0px))) rotate(var(--r,0deg));transform-origin:50% 140%;transition:transform .15s,filter .15s}
+.hand .card.ok{--lift:-12px}.hand .card.no{filter:brightness(.7)}
+.hand .card.sel{--lift:-28px;outline:3px solid var(--gold)}
+.hand .card.ghosted{opacity:.25}
+.card.hint{box-shadow:0 0 0 3px #7fe3ff,0 0 18px #7fe3ffaa}
+.bub{position:absolute;z-index:8;background:var(--card);color:var(--blk);font-weight:600;font-size:15px;padding:8px 14px;border-radius:16px;box-shadow:0 4px 14px #0006;pointer-events:none;white-space:nowrap;animation:pop .25s ease-out}
+.bub.o{top:22px;left:calc(50% + 58px)}.bub.o::before{content:"";position:absolute;left:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:0;border-right-color:var(--card)}
+@media(max-width:420px){.bub.o{left:auto;right:8px}}
+.bub.m{bottom:calc(var(--cw)*1.4 + 54px);left:50%;translate:-50% 0}
+@keyframes pop{from{scale:.6;opacity:0}}
+</style>
+<main class="game" id="game" hidden>
+  <div class="opp"><div class="who" id="oppName"></div><div class="backs" id="oppHand"></div><div class="score" id="score"></div><div class="bub o" id="bubO" hidden></div></div>
+  <div class="mid">
+    <div class="deckbox" id="deckbox"></div>
+    <div class="table" id="table"></div>
+    <div class="pile" id="pile"></div>
+  </div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="emo" id="emo" hidden></div>
+  <div class="acts"><button class="ghost" id="bTake" hidden>Nehmen</button><button id="bTrans" hidden>Schieben</button><button class="pri" id="bDone" hidden>Bito</button><button class="sm" id="bHint" hidden>Tipp</button><button class="sm" id="bEmo" hidden>Sagen</button><button class="pri" id="bInvite" hidden>Einladen</button></div>
+  <div class="hand" id="hand"></div>
+  <div class="bub m" id="bubM" hidden></div>
+  <div class="over" id="over" hidden><div class="box"><h2 id="overT"></h2><p id="overP"></p><div class="row"><button class="pri" id="bAgain">Nochmal</button><button class="ghost" id="bLeave">Menü</button></div></div></div>
+</main>
+</div>
+
+<style>
+.card{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.09);background:linear-gradient(165deg,#fff,#efede4);color:var(--blk);box-shadow:0 2px 6px #0005;border:1px solid #0002;position:relative;flex:none;padding:0;min-height:0;font-family:Oswald,sans-serif;display:block;overflow:hidden}
+.card.red{color:var(--red)}
+.cn{position:absolute;left:6%;top:3%;font-size:calc(var(--cw)*.24);line-height:.95;text-align:center;font-weight:600}
+.cn i{display:block;font-style:normal;font-size:.72em}
+.cn.b{left:auto;top:auto;right:6%;bottom:3%;rotate:180deg}
+.pp b{position:absolute;font-size:calc(var(--cw)*.2);line-height:1;translate:-50% -50%;font-weight:400}.pp b.f{rotate:180deg}
+.court{position:absolute;inset:18% 21%;border-radius:calc(var(--cw)*.05);background:color-mix(in srgb,currentColor 11%,#fff);border:1.5px solid currentColor;display:grid;place-content:center;text-align:center;font-size:calc(var(--cw)*.4);line-height:.9}
+.court i{font-style:normal;font-size:.55em;display:block}
+.ace{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--cw)*.62)}
+.back{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.09);border:3px solid var(--card);background:radial-gradient(circle,#ffffff30 0 18%,transparent 19%),repeating-linear-gradient(45deg,#c63c33 0 4px,#a42a24 4px 8px);box-shadow:0 2px 5px #0005;flex:none}
+.over{position:absolute;inset:0;background:#0009;display:grid;place-items:center;padding:20px;z-index:7}
+.over .box{background:var(--felt2);border:2px solid var(--gold);border-radius:20px;padding:24px;max-width:380px;width:100%;text-align:center;display:flex;flex-direction:column;gap:14px}
+.over h2{font-size:40px}.over p{margin:0;color:var(--dim)}
+.rules{text-align:left!important;max-height:86vh;overflow:auto}.rules ul{margin:0;padding-left:1.1em;display:grid;gap:8px;font-size:15px}.rules h2{font-size:32px}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+#fx .card{position:fixed;margin:0}
+.toast{position:fixed;left:50%;bottom:32%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:10;pointer-events:none}
+</style>
+<div class="over" id="rules" hidden><div class="box rules"><h2>Regeln</h2><ul>
+<li><b>Ziel:</b> Karten loswerden. Wer am Ende noch Karten hat, ist der Durak.</li>
+<li><b>Trumpf:</b> die Farbe der offenen Karte unter dem Talon. Trumpf sticht jede andere Farbe.</li>
+<li><b>Angreifen:</b> erst eine beliebige Karte, danach nur Werte, die schon auf dem Tisch liegen. Höchstens 6 Karten und nie mehr, als der Verteidiger auf der Hand hat.</li>
+<li><b>Verteidigen:</b> jede Karte mit einer höheren gleicher Farbe oder einem Trumpf schlagen. Geht nicht? <i>Nehmen</i> – dann darf der Angreifer noch passende Karten draufwerfen.</li>
+<li><b>Bito:</b> alles gedeckt, die Karten fliegen raus, der Verteidiger greift als Nächster an.</li>
+<li><b>Nachziehen</b> auf 6 Karten, Angreifer zuerst.</li>
+<li><b>Schieben</b> (wenn eingeschaltet): solange noch nichts gedeckt ist, eine Karte gleichen Werts dazulegen – jetzt muss der andere alles verteidigen.</li>
+<li><b>Bedienung:</b> Karte antippen oder auf den Tisch ziehen. Beim Verteidigen auf die Angriffskarte ziehen.</li>
+</ul><button class="pri" id="bRulesX">Verstanden</button></div></div>
+<div id="fx"></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="supabase.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const SY={s:'♠',h:'♥',d:'♦',c:'♣'},RN={11:'B',12:'D',13:'K',14:'A'},SUITS=['s','h','d','c'];
+const CARD_RE=/^(6|7|8|9|10|11|12|13|14)[shdc]$/;
+const ALL=[];for(const s of SUITS)for(let r=6;r<=14;r++)ALL.push(r+s);
+const rk=c=>parseInt(c,10),su=c=>c.slice(-1);
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let myId=store.get('durak.id');if(!myId){myId=Math.random().toString(36).slice(2,12);store.set('durak.id',myId)}
+let mode=null,me=0,S=null,db=null,R=null,ref=null,unsub=null,doc=null,sel=null,botT=null,code=null;
+let snd=store.get('durak.snd')!=='0',ac=null,lvl=store.get('durak.lvl')||'normal',seenG=null,dropFrom=null,hint=null,oppOnline=false,last=null;
+const EMO=['Gut gespielt!','Glück gehabt …','Nimm das!','Mach mal schneller','Ups.','Revanche?'];
+
+// ---------- Karten zeichnen ----------
+const PIPS={6:[[34,24],[66,24],[34,50],[66,50],[34,76],[66,76]],7:[[34,24],[66,24],[50,37],[34,50],[66,50],[34,76],[66,76]],8:[[34,24],[66,24],[50,37],[34,50],[66,50],[50,63],[34,76],[66,76]],9:[[34,22],[66,22],[34,41],[66,41],[50,50],[34,59],[66,59],[34,78],[66,78]],10:[[34,22],[66,22],[50,32],[34,41],[66,41],[34,59],[66,59],[50,68],[34,78],[66,78]]};
+function cardHTML(c,cls,attr,tag){
+  const r=rk(c),s=su(c),lab=RN[r]||String(r),sym=SY[s]||'?',t=tag||'div';
+  const mid=r<=10?`<span class="pp">${PIPS[r].map(([x,y])=>`<b class="${y>50?'f':''}" style="left:${x}%;top:${y}%">${sym}</b>`).join('')}</span>`:r===14?`<span class="ace">${sym}</span>`:`<span class="court">${lab}<i>${sym}</i></span>`;
+  return `<${t} class="card ${s==='h'||s==='d'?'red':''} ${cls||''}" data-k="${r}${s}" ${t==='button'?'type="button"':''} ${attr||''} aria-label="${lab} ${sym}"><span class="cn">${lab}<i>${sym}</i></span><span class="cn b">${lab}<i>${sym}</i></span>${mid}</${t}>`;
+}
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2200)}
+
+// ---------- Regeln ----------
+function newGame(tr){
+  const deck=[...ALL];
+  for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  const h=[[],[]];for(let i=0;i<6;i++){h[0].push(deck.pop());h[1].push(deck.pop())}
+  const trump=deck[0],ts=su(trump);
+  const low=p=>Math.min(99,...h[p].filter(c=>su(c)===ts).map(rk));
+  const att=low(1)<low(0)?1:0;
+  return {g:Math.random().toString(36).slice(2,8),n:0,tr:!!tr,deck,trump,ts,h,t:[],att,def:1-att,phase:'attack',defStart:6,out:0,gone:[],kn:[[],[]],loser:null,msg:''};
+}
+const beats=(d,a,ts)=>(su(d)===su(a)&&rk(d)>rk(a))||(su(d)===ts&&su(a)!==ts);
+const turnOf=s=>s.phase==='over'?-1:s.phase==='take'?s.att:s.t.some(x=>!x.d)?s.def:s.att;
+const tcards=s=>s.t.flatMap(x=>x.d?[x.a,x.d]:[x.a]);
+const ranks=s=>new Set(tcards(s).map(rk));
+function canAttack(s,p,c){
+  if(p!==s.att||turnOf(s)!==p||!s.h[p].includes(c))return false;
+  if(s.t.length>=Math.min(6,s.defStart))return false;
+  return s.t.length===0||ranks(s).has(rk(c));
+}
+const canDefend=(s,p,c,i)=>p===s.def&&s.phase==='attack'&&!!s.t[i]&&!s.t[i].d&&s.h[p].includes(c)&&beats(c,s.t[i].a,s.ts);
+const canTransfer=(s,p,c)=>!!s.tr&&p===s.def&&s.phase==='attack'&&s.t.length>0&&s.t.length<6&&s.t.every(x=>!x.d&&rk(x.a)===rk(c))&&s.h[p].includes(c)&&s.h[s.att].length>=s.t.length+1;
+function pull(s,p,c){s.h[p].splice(s.h[p].indexOf(c),1);s.kn[p]=s.kn[p].filter(x=>x!==c)}
+function attack(s,p,c){if(!canAttack(s,p,c))return false;pull(s,p,c);s.t.push({a:c,d:null});s.msg='';return true}
+function defend(s,p,c,i){if(!canDefend(s,p,c,i))return false;pull(s,p,c);s.t[i].d=c;s.msg='';return true}
+function transfer(s,p,c){if(!canTransfer(s,p,c))return false;pull(s,p,c);s.t.push({a:c,d:null});const a=s.att;s.att=s.def;s.def=a;s.defStart=s.h[s.def].length;s.msg='trans';return true}
+function take(s,p){if(p!==s.def||s.phase!=='attack'||!s.t.some(x=>!x.d))return false;s.phase='take';s.msg='take';return true}
+function done(s,p){
+  if(p!==s.att||turnOf(s)!==p||!s.t.length)return false;
+  const took=s.phase==='take',cs=tcards(s);
+  if(took){s.h[s.def].push(...cs);s.kn[s.def].push(...cs)}else s.gone.push(...cs);
+  s.out=s.gone.length;s.t=[];
+  for(const q of [s.att,s.def])while(s.h[q].length<6&&s.deck.length)s.h[q].push(s.deck.pop());
+  if(!took){const a=s.att;s.att=s.def;s.def=a}
+  s.phase='attack';s.defStart=s.h[s.def].length;s.msg=took?'took':'bito';
+  if(!s.deck.length){const e0=!s.h[0].length,e1=!s.h[1].length;
+    if(e0||e1){s.phase='over';s.loser=e0&&e1?-1:e0?1:0}
+    else if(!s.h[s.att].length){s.phase='over';s.loser=s.def}}
+  return true;
+}
+function norm(s){
+  try{
+    if(!s||typeof s!=='object')return null;
+    if(!Array.isArray(s.gone))s.gone=[];
+    if(!Array.isArray(s.kn)||s.kn.length!==2)s.kn=[[],[]];
+    const all=[...s.deck,...s.h[0],...s.h[1],...tcards(s),...s.gone,...s.kn[0],...s.kn[1],s.trump];
+    if(!all.every(c=>typeof c==='string'&&CARD_RE.test(c))||!SUITS.includes(s.ts)||![0,1].includes(s.att))return null;
+    return s;
+  }catch(e){return null}
+}
+function apply(s,p,a){if(!a)return false;switch(a.t){case'attack':return attack(s,p,a.c);case'defend':return defend(s,p,a.c,a.i);case'transfer':return transfer(s,p,a.c);case'take':return take(s,p);case'done':return done(s,p)}return false}
+
+// ---------- Computer (auch für Tipps) ----------
+const score=(s,c)=>rk(c)+(su(c)===s.ts?100:0);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function decide(s,p,level){
+  if(turnOf(s)!==p)return null;
+  const op=1-p,ts=s.ts,hand=[...s.h[p]].sort((a,b)=>score(s,a)-score(s,b)),late=s.deck.length<=4;
+  // Profi: merkt sich aufgenommene Karten; ist der Talon leer, kennt er die Gegnerhand durch Abzählen
+  if(level==='hard'&&!s.deck.length&&s.h[0].length+s.h[1].length+s.t.length<=10){const a=solve(s,p);if(a)return a}
+  if(level==='easy'&&Math.random()<.5)level='normal';
+  if(p===s.def){
+    const open=s.t.map((x,i)=>x.d?-1:i).filter(i=>i>=0);
+    if(level==='easy'){
+      const tc=hand.find(c=>canTransfer(s,p,c));if(tc&&Math.random()<.5)return{t:'transfer',c:tc};
+      const i=open[0],o=hand.filter(c=>beats(c,s.t[i].a,ts));
+      return o.length&&Math.random()<.85?{t:'defend',c:pick(o),i}:{t:'take'};
+    }
+    const tc=hand.find(c=>canTransfer(s,p,c)&&(score(s,c)<100||late));
+    const plan=[],left=[...hand];
+    for(const i of [...open].sort((a,b)=>score(s,s.t[b].a)-score(s,s.t[a].a))){const c=left.find(c=>beats(c,s.t[i].a,ts));if(!c){plan.length=0;break}plan.push([c,i]);left.splice(left.indexOf(c),1)}
+    const cost=plan.reduce((a,[c])=>a+(su(c)===ts?(late?2:4):0)+(rk(c)>=13?1:0),0);
+    const pile=s.t.length*2+(s.deck.length?0:3);
+    if(tc&&(!plan.length||cost>2))return{t:'transfer',c:tc};
+    if(plan.length&&(cost<=pile||late)){plan.sort((a,b)=>score(s,a[0])-score(s,b[0]));return{t:'defend',c:plan[0][0],i:plan[0][1]}}
+    return{t:'take'};
+  }
+  const opts=hand.filter(c=>canAttack(s,p,c));
+  if(level==='easy'){if(!opts.length||(s.t.length&&Math.random()<.5))return s.t.length?{t:'done'}:{t:'attack',c:hand[0]};return{t:'attack',c:pick(opts)}}
+  const pairs=r=>hand.filter(c=>rk(c)===r).length;
+  const lead=[...opts].sort((a,b)=>(score(s,a)-pairs(rk(a))*2)-(score(s,b)-pairs(rk(b))*2));
+  if(!s.t.length)return{t:'attack',c:lead[0]};
+  let c=opts.find(c=>(score(s,c)<100&&(s.phase==='take'?rk(c)<13:rk(c)<12))||(!s.deck.length&&(score(s,c)<100||s.h[s.def].length<=2)));
+  return c?{t:'attack',c}:{t:'done'};
+}
+// Endspiel-Rechner: Talon leer, alle Karten bekannt (abgezählt) -> Minimax mit Gedächtnis und Knotenlimit
+function moves(s){
+  const q=turnOf(s),out=[],seen=new Set();if(q<0)return out;
+  const hand=s.h[q];
+  if(q===s.att){for(const c of hand)if(canAttack(s,q,c)&&!seen.has(c)){seen.add(c);out.push({t:'attack',c})}if(s.t.length)out.push({t:'done'})}
+  else{s.t.forEach((x,i)=>{if(!x.d)for(const c of hand)if(canDefend(s,q,c,i))out.push({t:'defend',c,i})});for(const c of hand)if(canTransfer(s,q,c))out.push({t:'transfer',c});out.push({t:'take'})}
+  return out;
+}
+function solve(s0,p){
+  let nodes=0;const memo=new Map();
+  const key=s=>s.h[0].slice().sort().join()+'|'+s.h[1].slice().sort().join()+'|'+s.t.map(x=>x.a+(x.d||'')).join()+'|'+s.phase+s.att+s.defStart;
+  function val(s,depth){
+    if(s.phase==='over')return s.loser===-1?0:s.loser===p?-1:1;
+    if(++nodes>12000)throw 0;
+    const k=key(s);if(memo.has(k))return memo.get(k);
+    const q=turnOf(s),mx=q===p;let best=mx?-2:2;
+    for(const a of moves(s)){const c=clone(s);apply(c,q,a);const v=val(c,depth+1);if(mx?v>best:v<best)best=v;if(mx&&best===1||!mx&&best===-1)break}
+    memo.set(k,best);return best;
+  }
+  try{
+    let best=null,bv=-2;
+    const ms=moves(s0).sort((a,b)=>(a.c?score(s0,a.c):50)-(b.c?score(s0,b.c):50));
+    for(const a of ms){const c=clone(s0);apply(c,p,a);const v=val(c,1);if(v>bv){bv=v;best=a}if(bv===1)break}
+    return bv>-1?best:null; // verloren? dann normale Heuristik (macht es dem Gegner schwer)
+  }catch(e){return null}
+}
+function botMove(){
+  if(mode!=='bot'||!S||turnOf(S)!==1)return;
+  const s=clone(S);const a=decide(s,1,lvl);
+  if(!apply(s,1,a)&&!apply(s,1,{t:'take'})&&!apply(s,1,{t:'done'}))return;
+  s.n++;commit(s);
+  if(a&&Math.random()<.55){if(a.t==='take')botSay(['Hmpf.','Na warte …','Das merk ich mir.']);else if(a.t==='transfer')botSay(['Zurück an dich!','Schieb, schieb.'])}
+}
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+// ---------- Effekte ----------
+function botScore(){try{const o=JSON.parse(store.get('durak.score'));if(o&&typeof o.w==='number')return{w:o.w|0,l:o.l|0,d:o.d|0}}catch(e){}return{w:0,l:0,d:0}}
+function tone(seq){
+  if(!snd)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();let t=ac.currentTime;
+  for(const[f,d,ty]of seq){const o=ac.createOscillator(),g=ac.createGain();o.type=ty||'triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.16,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02);t+=d*.8}}catch(e){}
+}
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+function bubble(who,text){const e=$(who==='me'?'bubM':'bubO');e.textContent=text;e.hidden=false;e.style.animation='none';void e.offsetWidth;e.style.animation='';clearTimeout(e.t);e.t=setTimeout(()=>e.hidden=true,2600)}
+function botSay(list){setTimeout(()=>{if(mode==='bot')bubble('opp',pick(list))},250)}
+function effects(s){
+  const p=last;last={g:s.g,n:s.n,t:s.t.length,phase:s.phase,turn:turnOf(s)};
+  if(!p||p.g!==s.g||s.n<=p.n)return;
+  if(s.phase==='over'&&p.phase!=='over'){
+    if(s.loser===me){tone([[392,.18],[330,.18],[262,.35]]);buzz([80,60,80]);if(mode==='bot')botSay(['Durak!','Hehe. Durak.'])}
+    else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(s.loser!==-1)confetti();if(mode==='bot')botSay(['Gut gespielt.','Glück gehabt …'])}
+    return;
+  }
+  if(s.t.length&&(s.t.length!==p.t||s.phase===p.phase))tone([[s.msg==='trans'?520:340,.07,'square']]);
+  else if(!s.t.length&&p.t){s.msg==='bito'?tone([[440,.08],[660,.12]]):tone([[220,.12],[165,.2]])}
+  if(p.turn!==me&&turnOf(s)===me){if(mode==='online'){buzz(25);if(document.hidden)document.title='• Du bist dran – Durak'}}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title='Durak'});
+function confetti(){
+  if(RM.matches)return;const fx=$('fx'),cols=['#f2c94c','#d23b33','#fbfaf6','#5ef08f'];
+  for(let i=0;i<46;i++){const d=document.createElement('i');d.style.cssText=`position:fixed;left:${Math.random()*100}vw;top:-12px;width:8px;height:12px;background:${cols[i%4]};border-radius:2px`;fx.append(d);
+    d.animate([{transform:'translateY(0) rotate(0)'},{transform:`translate(${(Math.random()-.5)*120}px,${innerHeight+40}px) rotate(${Math.random()*720}deg)`}],{duration:1400+Math.random()*900,delay:Math.random()*300,easing:'cubic-bezier(.3,.6,.6,1)'}).onfinish=()=>d.remove()}
+}
+// Karten fliegen: Position vorher merken, nach dem Neuzeichnen von dort hereinschieben
+function rects(){const m=new Map();document.querySelectorAll('#game [data-k]').forEach(e=>m.set(e.dataset.k,e.getBoundingClientRect()));return m}
+const ctr=r=>[r.left+r.width/2,r.top+r.height/2];
+function flip(before,Rr){
+  const now=new Set();let k=0;
+  document.querySelectorAll('#game [data-k]').forEach(el=>{
+    const key=el.dataset.k;now.add(key);let fr=before.get(key);const inHand=!!el.closest('#hand'),isNew=!fr;
+    if(!fr)fr=inHand?Rr.deck:el.closest('#table')?Rr.opp:null;if(!fr)return;
+    const[a,b]=ctr(fr),[c,d]=ctr(el.getBoundingClientRect()),dx=a-c,dy=b-d;
+    if(Math.abs(dx)+Math.abs(dy)<2)return;
+    try{el.animate([{translate:`${dx}px ${dy}px`,opacity:isNew&&inHand?.4:1},{translate:'0px 0px',opacity:1}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)',delay:isNew&&inHand?(k++)*55:0,fill:'backwards'})}catch(e){}
+  });
+  for(const[key,r]of before){
+    if(now.has(key))continue;
+    const to=S.gone.includes(key)?Rr.pile:Rr.opp,w=document.createElement('div');
+    w.innerHTML=cardHTML(key);const g=w.firstElementChild;g.removeAttribute('data-k');
+    g.style.cssText=`left:${r.left}px;top:${r.top}px;--cw:${Math.min(r.width,r.height/1.4)}px`;$('fx').append(g);
+    const[a,b]=ctr(r),[c,d]=ctr(to);
+    try{g.animate([{translate:'0 0',scale:1,opacity:1},{translate:`${c-a}px ${d-b}px`,scale:.55,opacity:.2}],{duration:440,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'}).onfinish=()=>g.remove()}catch(e){g.remove()}
+  }
+}
+
+// ---------- Ablauf ----------
+function act(fn){if(!S||S.phase==='over')return;const s=clone(S);if(!fn(s))return;s.n=(S.n||0)+1;sel=null;hint=null;commit(s)}
+function commit(s){
+  const prev=S;S=s;
+  const ended=s.phase==='over'&&(!prev||prev.g!==s.g||prev.phase!=='over');
+  if(mode==='bot'){
+    if(ended){const b=botScore();b[s.loser===-1?'d':s.loser===0?'l':'w']++;store.set('durak.score',JSON.stringify(b))}
+    store.set('durak.bot',JSON.stringify(s));clearTimeout(botT);
+    if(turnOf(s)===1)botT=setTimeout(botMove,700+Math.random()*450);
+  }else if(mode==='online'&&ref){const u={s:JSON.stringify(s)};if(ended){const k=s.loser===-1?'dr':'d'+s.loser;u[k]=((doc&&doc[k])|0)+1}ref.update(u).catch(()=>toast('Zug konnte nicht gesendet werden'))}
+  render();
+}
+function names(){
+  const mine=($('name').value.trim()||'Du').slice(0,16);
+  if(mode==='bot')return[mine,{easy:'Computer (locker)',normal:'Computer',hard:'Computer (Profi)'}[lvl]||'Computer'];
+  return[doc&&doc.n0||'Spieler 1',doc&&doc.n1||'Spieler 2'];
+}
+const waiting=()=>mode==='online'&&!(doc&&doc.p1);
+function render(){
+  if(!S)return;
+  const s=S,op=1-me,nm=names(),turn=turnOf(s),myTurn=turn===me&&!waiting();
+  const live=!$('game').hidden&&!RM.matches,before=live?(seenG===s.g?rects():new Map()):null;
+  if(before&&dropFrom&&before.has(dropFrom.k))before.set(dropFrom.k,dropFrom.r);dropFrom=null;
+  const Rr={opp:$('oppHand').getBoundingClientRect(),deck:$('deckbox').getBoundingClientRect(),pile:$('pile').getBoundingClientRect()};
+  // Gegner
+  const who=$('oppName');who.innerHTML='';
+  if(mode==='online'){const d=document.createElement('span');d.className='dot'+(oppOnline?' on':'');d.title=oppOnline?'online':'nicht da';who.append(d)}
+  const b=document.createElement('b');b.textContent=nm[op];
+  who.append(b,` · ${s.h[op].length} Karten`+(s.att===op&&s.phase!=='over'?' · greift an':s.def===op&&s.phase!=='over'?' · verteidigt':''));
+  $('oppHand').innerHTML='<div class="back"></div>'.repeat(Math.min(s.h[op].length,14));
+  const sc=mode==='bot'?(o=>[o.w,o.l])(botScore()):[(doc&&doc['d'+op])|0,(doc&&doc['d'+me])|0];
+  const scE=$('score');scE.innerHTML='';const sb=document.createElement('b');sb.textContent=`${sc[0]} : ${sc[1]}`;
+  scE.append(`Bilanz ${nm[me]} `,sb,` ${nm[op]}`+(s.tr?' · mit Schieben':''));
+  // Talon, Tisch, Bito
+  const tsCol=s.ts==='h'||s.ts==='d'?'var(--red)':'var(--ink)';
+  $('deckbox').innerHTML=(s.deck.length?cardHTML(s.trump,'tr'):`<div class="ts" style="color:${tsCol}">${SY[s.ts]}</div>`)+(s.deck.length>1?'<div class="back dk"></div>':'')+`<div class="n">${s.deck.length?s.deck.length+' im Talon':'Trumpf'}</div>`;
+  const out=s.gone.length||s.out||0;
+  $('pile').innerHTML=(out?Array.from({length:Math.min(5,Math.ceil(out/6))},(_,i)=>`<div class="back" style="rotate:${(i*37%24)-12}deg"></div>`).join(''):'<div class="empty"></div>')+`<div class="n">${out?'Bito '+out:'Bito'}</div>`;
+  const tg=sel!=null?s.t.map((x,i)=>canDefend(s,me,sel,i)):[];
+  const hi=hint&&hint.n===s.n?hint:null;
+  $('table').innerHTML=s.t.map((x,i)=>`<div class="pair ${tg[i]||hi&&hi.i===i?'tgt':''}" data-t="${i}">${cardHTML(x.a)}${x.d?cardHTML(x.d,'d'):''}</div>`).join('');
+  // eigene Hand als Fächer
+  const hand=[...s.h[me]].sort((a,b)=>(su(a)===s.ts)-(su(b)===s.ts)||SUITS.indexOf(su(a))-SUITS.indexOf(su(b))||rk(a)-rk(b));
+  const can=c=>myTurn&&(me===s.att?canAttack(s,me,c):s.t.some((x,i)=>canDefend(s,me,c,i))||canTransfer(s,me,c));
+  const n=hand.length,mid=(n-1)/2,step=Math.min(6,44/Math.max(n,1));
+  $('hand').innerHTML=hand.map((c,i)=>{const o=i-mid;return cardHTML(c,(sel===c?'sel ':'')+(hi&&hi.c===c?'hint ':'')+(myTurn?(can(c)?'ok':'no'):''),`style="--r:${(o*step).toFixed(1)}deg;--y:${(o*o*step*.22).toFixed(1)}px"`,'button')}).join('');
+  const hw=$('hand').clientWidth-20,cw=$('hand').firstElementChild?$('hand').firstElementChild.offsetWidth:60;
+  $('hand').style.setProperty('--ov',n>1?Math.min(-cw*.18,(hw-cw*n)/(n-1))+'px':'0px');
+  // Knöpfe
+  $('bTake').hidden=!(myTurn&&me===s.def&&s.phase==='attack');
+  $('bTrans').hidden=!(myTurn&&sel!=null&&canTransfer(s,me,sel));
+  const dn=$('bDone');dn.hidden=!(myTurn&&me===s.att&&s.t.length>0);dn.textContent=s.phase==='take'?'Fertig – nimm!':'Bito';
+  dn.classList.toggle('hint',!!(hi&&hi.t==='done'));$('bTake').classList.toggle('hint',!!(hi&&hi.t==='take'));
+  $('bHint').hidden=!(myTurn&&s.phase!=='over');
+  $('bEmo').hidden=!(mode==='online'&&R);$('bInvite').hidden=!waiting();if($('bEmo').hidden)$('emo').hidden=true;
+  // Status
+  let st='',sub='';
+  if(waiting()){st='Warte auf Mitspieler …';sub=`Tippe auf „Einladen“ oder gib den Code ${code} weiter`}
+  else if(s.phase==='over')st='Spiel vorbei';
+  else if(myTurn){
+    if(me===s.att){st=s.phase==='take'?`${nm[op]} nimmt – noch etwas draufwerfen?`:s.t.length?'Alles gedeckt. Draufwerfen oder Bito':'Du greifst an – Karte antippen oder ziehen';sub=s.t.length?'Nur Werte, die schon auf dem Tisch liegen':''}
+    else{st=sel!=null?(canTransfer(s,me,sel)?'Angriffskarte antippen oder Schieben':'Jetzt die Angriffskarte antippen'):'Verteidige! Karte auf die Angriffskarte ziehen';sub='Höher in gleicher Farbe oder Trumpf '+SY[s.ts]+(s.tr&&s.t.every(x=>!x.d)?' – oder gleichen Wert schieben':'')}
+  }else st=`${nm[op]} ist dran …`;
+  if(!sub&&s.phase!=='over'){if(!s.t.length&&s.msg==='bito')sub='Bito – Karten aus dem Spiel';else if(!s.t.length&&s.msg==='took')sub='Karten wurden aufgenommen';else if(s.msg==='trans'&&s.t.length)sub=s.def===me?nm[op]+' hat geschoben':'Geschoben!'}
+  if(hi)sub='Tipp: '+hi.txt;
+  const se=$('status');se.innerHTML='';se.append(st);if(sub){const sm=document.createElement('small');sm.textContent=sub;se.append(sm)}
+  $('over').hidden=s.phase!=='over';
+  if(s.phase==='over'){
+    $('overT').textContent=s.loser===-1?'Unentschieden':s.loser===me?'Du bist der Durak!':'Gewonnen!';
+    $('overP').textContent=(s.loser===-1?'Beide gleichzeitig blank.':s.loser===me?`${nm[op]} war schneller.`:`${nm[op]} bleibt mit Karten sitzen.`)+` Bilanz ${sc[0]} : ${sc[1]}.`;
+  }
+  $('roomTag').textContent=mode==='online'?`Raum ${code}`:'';
+  if(before)flip(before,Rr);
+  seenG=s.g;effects(s);
+}
+
+// ---------- Bedienung: tippen ----------
+let drag=null,noClick=false;
+function myTurnNow(){return S&&turnOf(S)===me&&!waiting()}
+function playTap(c){
+  if(!myTurnNow()||!S.h[me].includes(c))return;
+  if(me===S.att){if(!canAttack(S,me,c))return toast(S.t.length>=Math.min(6,S.defStart)?'Mehr Karten gehen nicht':'Diese Karte passt nicht');act(s=>attack(s,me,c));return}
+  const ok=S.t.map((x,i)=>canDefend(S,me,c,i)?i:-1).filter(i=>i>=0),tr=canTransfer(S,me,c);
+  if(!ok.length&&!tr)return toast('Damit kannst du nichts schlagen');
+  if(!tr&&ok.length===1&&S.t.filter(x=>!x.d).length===1)return act(s=>defend(s,me,c,ok[0]));
+  sel=sel===c?null:c;render();
+}
+$('hand').addEventListener('click',e=>{if(noClick){noClick=false;return}const el=e.target.closest('.card');if(el)playTap(el.dataset.k)});
+$('table').addEventListener('click',e=>{
+  const p=e.target.closest('.pair');if(!p||sel==null||!S)return;const i=+p.dataset.t,c=sel;
+  if(canDefend(S,me,c,i))act(s=>defend(s,me,c,i));else if(canTransfer(S,me,c))act(s=>transfer(s,me,c));
+});
+// ---------- Bedienung: ziehen ----------
+function dropTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return null;const p=el.closest('.pair');if(p)return{pair:+p.dataset.t,el:p};if(el.closest('.mid'))return{table:true,el:$('table')};return null}
+$('hand').addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.card');if(!el||!myTurnNow())return;
+  drag={k:el.dataset.k,el,x:e.clientX,y:e.clientY,id:e.pointerId,on:false,g:null,t:null};
+});
+addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(!drag.on){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<10)return;
+    drag.on=true;const r=drag.el.getBoundingClientRect(),w=document.createElement('div');w.innerHTML=cardHTML(drag.k);
+    const g=w.firstElementChild;g.removeAttribute('data-k');g.style.cssText=`left:0;top:0;--cw:${drag.el.offsetWidth}px;box-shadow:0 12px 28px #0008;rotate:-4deg`;$('fx').append(g);
+    drag.g=g;drag.w=drag.el.offsetWidth;drag.el.classList.add('ghosted');sel=null;
+    if(me===S.def)S.t.forEach((x,i)=>{if(canDefend(S,me,drag.k,i))$('table').children[i]&&$('table').children[i].classList.add('tgt')});}
+  drag.g.style.translate=`${e.clientX-drag.w/2}px ${e.clientY-drag.w*.7}px`;
+  const t=dropTarget(e.clientX,e.clientY);
+  document.querySelectorAll('.over-t').forEach(x=>x.classList.remove('over-t','hov','drop'));
+  if(t){const ok=me===S.att?t.table&&canAttack(S,me,drag.k):t.pair!=null?canDefend(S,me,drag.k,t.pair)||canTransfer(S,me,drag.k):canTransfer(S,me,drag.k);if(ok)t.el.classList.add('over-t',t.pair!=null?'hov':'drop')}
+});
+function endDrag(e){
+  if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;
+  if(!d.on)return;noClick=true;setTimeout(()=>noClick=false,350);
+  const t=dropTarget(e.clientX,e.clientY),r=d.g.getBoundingClientRect();d.g.remove();d.el.classList.remove('ghosted');
+  document.querySelectorAll('.over-t').forEach(x=>x.classList.remove('over-t','hov','drop'));
+  const c=d.k;let f=null;
+  if(t&&me===S.att&&canAttack(S,me,c))f=s=>attack(s,me,c);
+  else if(t&&me===S.def){if(t.pair!=null&&canDefend(S,me,c,t.pair))f=s=>defend(s,me,c,t.pair);else if(t.pair==null){const ok=S.t.map((x,i)=>canDefend(S,me,c,i)?i:-1).filter(i=>i>=0);if(canTransfer(S,me,c))f=s=>transfer(s,me,c);else if(ok.length===1)f=s=>defend(s,me,c,ok[0])}else if(canTransfer(S,me,c))f=s=>transfer(s,me,c)}
+  if(f){dropFrom={k:c,r};act(f)}else render();
+}
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+
+// ---------- Knöpfe ----------
+$('bTake').onclick=()=>act(s=>take(s,me));
+$('bDone').onclick=()=>act(s=>done(s,me));
+$('bTrans').onclick=()=>{const c=sel;act(s=>transfer(s,me,c))};
+$('bHint').onclick=()=>{
+  if(!myTurnNow())return;const a=decide(clone(S),me,'hard');if(!a)return;
+  const lab=c=>(RN[rk(c)]||rk(c))+SY[su(c)];
+  hint={n:S.n,t:a.t,c:a.c,i:a.i,txt:a.t==='attack'?`${lab(a.c)} spielen`:a.t==='defend'?`${lab(S.t[a.i].a)} mit ${lab(a.c)} schlagen`:a.t==='transfer'?`mit ${lab(a.c)} schieben`:a.t==='take'?'lieber nehmen':'Bito sagen'};
+  sel=a.t==='defend'?a.c:null;render();
+};
+$('bEmo').onclick=()=>{$('emo').hidden=!$('emo').hidden};
+$('emo').innerHTML=EMO.map((t,i)=>`<button data-e="${i}">${t}</button>`).join('');
+$('emo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;$('emo').hidden=true;R.emit('emote',{k:+b.dataset.e}).catch(()=>toast('Nachricht ging nicht raus'))});
+$('bAgain').onclick=()=>{hint=null;commit(newGame(S&&S.tr))};
+$('bLeave').onclick=$('bMenu').onclick=()=>show('lobby');
+$('bRules').onclick=()=>{$('rules').hidden=false;$('bRulesX').focus()};$('bRulesX').onclick=()=>$('rules').hidden=true;
+$('rules').addEventListener('click',e=>{if(e.target.id==='rules')$('rules').hidden=true});
+function sndUI(){$('sndW').toggleAttribute('hidden',!snd);$('sndX').toggleAttribute('hidden',snd)}sndUI();
+$('bSnd').onclick=()=>{snd=!snd;store.set('durak.snd',snd?'1':'0');sndUI();if(snd)tone([[660,.08]])};
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{seenG=null;render()},120)});
+
+function show(v){
+  $('lobby').hidden=v!=='lobby';$('game').hidden=v!=='game';$('bMenu').hidden=v!=='game';
+  if(v==='lobby'){statsUI();clearTimeout(botT);if(unsub){try{unsub()}catch(e){}unsub=null}if(R){R.leave().catch(()=>{});R=null}mode=null;ref=null;doc=null;oppOnline=false;$('roomTag').textContent='';refreshResume()}
+}
+
+// ---------- Lobby ----------
+$('name').value=store.get('durak.name')||'';
+$('name').addEventListener('input',()=>store.set('durak.name',$('name').value.trim()));
+$('optTr').checked=store.get('durak.tr')==='1';$('optTr').onchange=()=>store.set('durak.tr',$('optTr').checked?'1':'0');
+function lvlUI(){document.querySelectorAll('#lvl button').forEach(b=>b.setAttribute('aria-checked',b.dataset.l===lvl))}lvlUI();
+$('lvl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lvl=b.dataset.l;store.set('durak.lvl',lvl);lvlUI()}});
+function statsUI(){const b=botScore();$('botStats').textContent=b.w+b.l+b.d?`Deine Bilanz: ${b.w} ${b.w===1?'Sieg':'Siege'}, ${b.l}× Durak`+(b.d?`, ${b.d} unentschieden`:''):'Noch keine Partie gespielt.'}statsUI();
+$('hero').innerHTML=['14s','14h','14d','14c','6s'].map((c,i)=>cardHTML(c,'',`style="left:calc(50% - 39px + ${(i-2)*28}px);transform:rotate(${(i-2)*12}deg) translateY(${Math.abs(i-2)*6}px)"`)).join('');
+$('bBot').onclick=()=>{
+  mode='bot';me=0;sel=null;hint=null;let s=null;
+  try{const o=norm(JSON.parse(store.get('durak.bot')));if(o&&o.phase!=='over'&&!!o.tr===$('optTr').checked)s=o}catch(e){}
+  last=null;seenG=null;show('game');commit(s||newGame($('optTr').checked));
+};
+const SB_URL='https://hfpxzetxjunoqcpnhhxh.supabase.co',SB_KEY='sb_publishable_Udguv1M5pDD1qFgrGKrW9Q_jK68cleS';
+let sb=null,ch=null,poll=null;
+const err=(t,ok)=>{$('err').textContent=t||'';$('err').style.color=ok?'var(--gold)':''};
+const myName=()=>($('name').value.trim()||'Spieler').slice(0,16);
+const T=()=>sb.from('durak_games');
+$('bCreate').onclick=async()=>{
+  if(!db)return err('Online gerade nicht verfügbar.');
+  err();$('bCreate').disabled=true;
+  try{
+    for(let tries=0;tries<4;tries++){
+      const c=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+      const {error}=await T().insert({code:c,s:JSON.stringify(newGame($('optTr').checked)),p0:myId,n0:myName()});
+      if(!error)return enter(c,0);
+      if(error.code!=='23505')throw error;
+    }
+    throw 0;
+  }catch(e){err('Raum konnte nicht erstellt werden. Internet da?')}
+  finally{$('bCreate').disabled=false}
+};
+async function join(c){
+  if(!db)return err('Online gerade nicht verfügbar.');
+  c=(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==4)return err('Der Code hat 4 Zeichen.');
+  err();
+  try{
+    const {data:d,error}=await T().select('code,p0,p1').eq('code',c).maybeSingle();
+    if(error)throw error;
+    if(!d)return err('Raum nicht gefunden.');
+    if(d.p0===myId)return enter(c,0);
+    if(d.p1===myId)return enter(c,1);
+    if(d.p1)return err('Raum ist schon voll.');
+    const r=await T().update({p1:myId,n1:myName()}).eq('code',c).is('p1',null).select('code');
+    if(r.error)throw r.error;if(!r.data||!r.data.length)return err('Raum ist gerade voll geworden.');
+    enter(c,1);
+  }catch(e){err('Beitreten hat nicht geklappt. Internet da?')}
+}
+$('bJoin').onclick=()=>join($('code').value);
+$('code').addEventListener('keydown',e=>{if(e.key==='Enter')join($('code').value)});
+function onRow(d){
+  if(!d||mode!=='online')return;
+  let s;try{s=norm(JSON.parse(d.s))}catch(e){return}
+  if(!s)return;
+  const had=doc&&doc.p1;
+  doc={p0:d.p0,p1:d.p1,n0:String(d.n0||'').slice(0,16),n1:String(d.n1||'').slice(0,16),d0:Number(d.d0)|0,d1:Number(d.d1)|0,dr:Number(d.dr)|0};
+  if(!had&&doc.p1&&me===0&&S)tone([[523,.1],[784,.15]]);
+  if(!S||s.g!==S.g||s.n>=S.n)S=s;
+  render();
+}
+async function fetchRow(){
+  if(mode!=='online'||!code)return;
+  const {data,error}=await T().select('*').eq('code',code).maybeSingle();
+  if(error)return;if(!data){toast('Raum gibt es nicht mehr');show('lobby');return}
+  onRow(data);
+}
+function enter(c,idx){
+  code=c;me=idx;mode='online';S=null;sel=null;hint=null;last=null;seenG=null;oppOnline=false;store.set('durak.room',c);
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+  show('game');mode='online';code=c;
+  $('status').textContent='Lade Spiel …';
+  ref={update:u=>T().update(u).eq('code',c).then(r=>{if(r.error)throw r.error})};
+  fetchRow().then(()=>{if(!S)$('status').textContent='Keine Verbindung – Seite neu öffnen.'});
+  ch=sb.channel('durak-'+c,{config:{broadcast:{self:true},presence:{key:myId+'-'+Math.random().toString(36).slice(2,6)}}});
+  ch.on('postgres_changes',{event:'UPDATE',schema:'public',table:'durak_games',filter:'code=eq.'+c},p=>onRow(p.new))
+    .on('broadcast',{event:'emote'},m=>{const d=m.payload||{},k=Number(d.k);if(!EMO[k])return;const mine=d.from===myId;bubble(mine?'me':'opp',EMO[k]);if(!mine){tone([[880,.06]]);buzz(15)}})
+    .on('presence',{event:'sync'},()=>{const st=ch.presenceState(),was=oppOnline;oppOnline=Object.values(st).flat().some(p=>p&&p.seat===1-me&&p.id!==myId);if(was!==oppOnline)render()})
+    .subscribe(status=>{if(status==='SUBSCRIBED'){ch.track({seat:idx,id:myId});fetchRow();R={emit:(t,d)=>ch.send({type:'broadcast',event:t,payload:{...d,from:myId}}).then(r=>{if(r!=='ok')throw r}),leave:()=>sb.removeChannel(ch)};render()}});
+  clearInterval(poll);poll=setInterval(()=>{if(!document.hidden)fetchRow()},8000);
+  unsub=()=>{clearInterval(poll);if(ch){sb.removeChannel(ch);ch=null}};
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='online')fetchRow()});
+$('bInvite').onclick=async()=>{
+  const url=location.origin+location.pathname+'#'+code,text=`Spiel Durak gegen mich! Raum ${code}`;
+  try{if(navigator.share){await navigator.share({title:'Durak',text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text+' – '+url);toast('Einladungslink kopiert')}catch(e){toast('Link: '+url)}
+};
+function refreshResume(){
+  const r=store.get('durak.room'),b=$('bResume');
+  b.hidden=!(r&&db);if(r){b.textContent=`Weiter in Raum ${r}`;b.onclick=()=>join(r)}
+}
+(()=>{
+  try{sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});db=sb}catch(e){db=null}
+  $('onlineNote').textContent=db?'Raum erstellen, dann auf „Einladen“ tippen und den Link per WhatsApp schicken. Kein Konto nötig.':'Online gerade nicht erreichbar. Gegen den Computer geht immer.';
+  $('bCreate').disabled=$('bJoin').disabled=!db;refreshResume();
+  const m=/^#([A-Za-z0-9]{4})$/.exec(location.hash);
+  if(m&&db){$('code').value=m[1].toUpperCase();err(`Du bist zu Raum ${m[1].toUpperCase()} eingeladen. Namen eingeben und „Beitreten“ tippen.`,true);setTimeout(()=>$('code').scrollIntoView({block:'center'}),300)}
+})();
+}
+</script>
+</body>
+</html>
