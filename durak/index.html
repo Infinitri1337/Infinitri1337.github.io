@@ -592,7 +592,7 @@ let myStats=null;
 function meUI(){
   const n=(prof&&prof.name)||$('name').value.trim();
   $('av').textContent=(n||'?')[0].toUpperCase();$('meName').textContent=n||'Neu hier';
-  $('meStats').textContent=!prof?'Gib dir einen Namen – dann zählt die Rangliste mit':myStats&&myStats.games?`${myStats.games} Online-Spiele · ${myStats.durak}× Durak`:'Noch keine Online-Spiele';
+  $('meStats').textContent=!prof?'Gib dir einen Namen – dann zählt die Rangliste mit':myStats&&myStats.games?`${myStats.games} Online-${myStats.games===1?'Spiel':'Spiele'} · ${myStats.durak}× Durak`:'Noch keine Online-Spiele';
 }
 function statsUI(){const b=botScore();$('botStats').textContent=b.w+b.l+b.d?`Gegen den Computer: ${b.w} ${b.w===1?'Sieg':'Siege'}, ${b.l}× Durak`+(b.d?`, ${b.d} unentschieden`:''):'Noch keine Partie gespielt.';meUI()}
 let rankTab='all';
