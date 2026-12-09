@@ -1,7 +1,12 @@
 # Durak
 
-Das russische Kartenspiel als Web-App fürs Handy: gegen den Computer (Locker, Normal, Profi) oder online gegeneinander per Einladungslink.
+Das russische Kartenspiel als Web-App fürs Handy.
 
-Spielen: https://infinitri1337.github.io/durak/
+**Spielen:** https://infinitri1337.github.io/durak/
 
-Online-Räume laufen über Supabase (Tabelle `durak_games`).
+- Gegen den Computer mit 1–3 Gegnern (Locker, Normal, Profi) – funktioniert auch offline
+- Online mit 2–4 Leuten per Einladungslink, freie Plätze mit Computern auffüllbar
+- Schummelschutz: Der Server (Supabase Edge Function `durak`) verteilt die Karten; jeder sieht nur seine eigene Hand
+- Profile, Rangliste und Bilanz gegen jeden Freund
+
+`durak/engine.js` ist der gemeinsame Regelkern für App und Server. Der Server-Code liegt zur Ansicht in `server/`.
