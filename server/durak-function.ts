@@ -36,6 +36,7 @@ async function load(code: unknown, pid?: unknown): Promise<Loaded> {
   const { data, error } = await sb.rpc("durak_srv_load", { p_code: c, p_pid: p });
   if (error) throw new Fail("Server gerade nicht erreichbar", 500);
   if (!data?.room) throw new Fail("Raum nicht gefunden", 404);
+  if (data.st?.state) E.migrate(data.st.state);
   return data as Loaded;
 }
 // deno-lint-ignore no-explicit-any
@@ -54,7 +55,7 @@ async function authOnly(b: any) {
 async function save(rm: any, s: any, prevN: number | null) {
   const ended = s.phase === "over" && rm.pub?.phase !== "over";
   let sc = null;
-  if (ended) { sc = Array.isArray(rm.sc) && rm.sc.length === rm.size ? [...rm.sc] : Array(rm.size).fill(0); if (s.loser >= 0) sc[s.loser]++; }
+  if (ended) { sc = Array.isArray(rm.sc) && rm.sc.length === rm.size ? [...rm.sc] : Array(rm.size).fill(0); for (const l of (s.losers || [])) sc[l]++; }
   const hands = rm.seats.map((st: any, i: number) => ({ seat: i, pid: st.pid ?? NOBODY, cards: s.h[i] }));
   const pub = E.view(s, -1);
   const { data, error } = await sb.rpc("durak_srv_save", { p_code: rm.code, p_prev: prevN, p_n: s.n, p_state: s, p_hands: hands, p_pub: pub, p_sc: sc });
@@ -68,16 +69,23 @@ async function save(rm: any, s: any, prevN: number | null) {
 async function recordResult(rm: any, s: any) {
   const humans = rm.seats.filter((st: any) => !st.bot && st.pid);
   if (humans.length < 2) return; // nur Spiele unter Menschen zählen für die Rangliste
-  const ls = rm.seats[s.loser];
-  const loser = s.loser >= 0 && ls && !ls.bot ? ls.pid : null;
-  await sb.from("durak_results").insert({ code: rm.code, players: humans.map((h: any) => h.pid), loser });
+  // im Team verlieren beide Partner
+  const lost: string[] = (s.losers || []).map((i: number) => rm.seats[i]).filter((x: any) => x && !x.bot && x.pid).map((x: any) => x.pid);
+  await sb.from("durak_results").insert({ code: rm.code, players: humans.map((h: any) => h.pid), loser: lost[0] ?? null });
   await Promise.all(humans.map(async (h: any) => {
     const { data } = await sb.from("durak_profiles").select("games,durak").eq("id", h.pid).maybeSingle();
-    if (data) await sb.from("durak_profiles").update({ games: data.games + 1, durak: data.durak + (h.pid === loser ? 1 : 0) }).eq("id", h.pid);
+    if (data) await sb.from("durak_profiles").update({ games: data.games + 1, durak: data.durak + (lost.includes(h.pid) ? 1 : 0) }).eq("id", h.pid);
   }));
 }
 // deno-lint-ignore no-explicit-any
-const botTurn = (rm: any, s: any) => { const p = E.turnOf(s); return p >= 0 && rm.seats[p]?.bot ? p : -1; };
+const botSeats = (rm: any, s: any): number[] => E.actors(s).filter((p: number) => rm.seats[p]?.bot);
+// Ein Computer-Zug: Verteidiger zuerst, sonst zufällig einer der Angreifer. false = keiner will gerade.
+// deno-lint-ignore no-explicit-any
+function botStep(rm: any, s: any) {
+  const c = botSeats(rm, s).sort((a, b) => (a === s.def ? -1 : b === s.def ? 1 : Math.random() - .5));
+  for (const p of c) { const a = E.decide(E.clone(s), p, rm.seats[p].lvl || "normal"); if (a && E.apply(s, p, a)) return a; }
+  return null;
+}
 // Computer ziehen im Hintergrund nacheinander, solange einer dran ist
 // deno-lint-ignore no-explicit-any
 function runBots(code: string, n: number) {
@@ -87,10 +95,8 @@ function runBots(code: string, n: number) {
       await sleep(BOT_DELAY);
       const { room: rm, st } = await load(code);
       if (!st || st.n !== expect) return; // jemand anderes hat übernommen
-      const s = st.state, p = botTurn(rm, s);
-      if (p < 0) return;
-      const a = E.decide(E.clone(s), p, rm.seats[p].lvl || "normal");
-      if (!E.apply(s, p, a) && !E.apply(s, p, { t: "take" }) && !E.apply(s, p, { t: "pass" })) return;
+      const s = st.state;
+      if (!botStep(rm, s)) return;
       if (!await save(rm, s, st.n)) return;
       expect = s.n;
     }
@@ -98,7 +104,7 @@ function runBots(code: string, n: number) {
   try { EdgeRuntime.waitUntil(job); } catch (_) { /* lokal */ }
 }
 // deno-lint-ignore no-explicit-any
-function after(rm: any, s: any) { if (s.phase !== "over" && botTurn(rm, s) >= 0) runBots(rm.code, s.n); }
+function after(rm: any, s: any) { if (s.phase !== "over" && botSeats(rm, s).length) runBots(rm.code, s.n); }
 // deno-lint-ignore no-explicit-any
 async function start(rm: any) {
   const s = E.newGame(rm.size, rm.tr);
@@ -173,24 +179,29 @@ async function handle(b: any) {
       return { ok: true };
     }
     case "act": {
-      const { room: rm, st, prof } = await load(b.code, b.pid);
-      const me = await authed(b, prof);
-      const seat = seatOf(rm, me.id); if (seat < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
-      if (!st) throw new Fail("Spiel läuft noch nicht");
-      const s = st.state;
-      const a = b.a && typeof b.a === "object" ? { t: String(b.a.t), c: b.a.c == null ? undefined : String(b.a.c), i: b.a.i == null ? undefined : Number(b.a.i) } : null;
-      if (!E.apply(s, seat, a)) throw new Fail("Zug nicht erlaubt", 422);
-      if (!await save(rm, s, st.n)) throw new Fail("Jemand war schneller – bitte nochmal", 409);
-      after(rm, s);
-      return mine(rm, s, seat);
+      const a = b.a && typeof b.a === "object" ? { t: String(b.a.t), c: b.a.c == null ? undefined : String(b.a.c), i: b.a.i == null ? undefined : Number(b.a.i),
+        cs: Array.isArray(b.a.cs) ? b.a.cs.slice(0, 6).map(String) : undefined } : null;
+      // Alle dürfen gleichzeitig ziehen: kam jemand dazwischen, wird der Zug auf dem neuen Stand wiederholt
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const { room: rm, st, prof } = await load(b.code, b.pid);
+        const me = await authed(b, prof);
+        const seat = seatOf(rm, me.id); if (seat < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
+        if (!st) throw new Fail("Spiel läuft noch nicht");
+        const s = st.state;
+        if (!E.apply(s, seat, a)) throw new Fail("Zug nicht mehr möglich", 422);
+        if (!await save(rm, s, st.n)) continue;
+        after(rm, s);
+        return mine(rm, s, seat);
+      }
+      throw new Fail("Gerade viel los – bitte nochmal", 409);
     }
     case "tick": { // Rückfall: falls die Computer im Hintergrund hängen
       const { room: rm, st } = await load(b.code);
       if (!st) return { n: null };
-      const s = st.state, p = botTurn(rm, s);
-      if (p < 0 || (typeof b.n === "number" && b.n !== st.n)) return { n: st.n };
-      const a = E.decide(E.clone(s), p, rm.seats[p].lvl || "normal");
-      if (!E.apply(s, p, a) && !E.apply(s, p, { t: "take" }) && !E.apply(s, p, { t: "pass" })) return { n: st.n };
+      const s = st.state;
+      if (typeof b.n === "number" && b.n !== st.n) return { n: st.n };
+      const a = botStep(rm, s);
+      if (!a) return { n: st.n };
       if (!await save(rm, s, st.n)) return { n: null };
       after(rm, s);
       return { n: s.n, a };
@@ -205,7 +216,7 @@ async function handle(b: any) {
       // Revanche: der Durak der letzten Runde wird zuerst angegriffen (vom Spieler vor ihm)
       const L = st?.state?.loser;
       if (typeof L === "number" && L >= 0 && L < s.N) {
-        s.def = L; s.att = (L - 1 + s.N) % s.N; s.tw = s.att; s.defStart = s.h[L].length; s.msg = "rev";
+        s.def = L; s.att = (L - 1 + s.N) % s.N; s.defStart = s.h[L].length; s.msg = "rev";
       }
       if (!await save(rm, s, st ? st.n : null)) throw new Fail("Jemand war schneller", 409);
       after(rm, s);

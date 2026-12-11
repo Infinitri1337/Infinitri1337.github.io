@@ -19,82 +19,107 @@ function newGame(N, tr, rnd = Math.random) {
   const trump = deck[0], ts = su(trump);
   let att = 0, low = 99;
   for (let p = 0; p < N; p++) for (const c of h[p]) if (su(c) === ts && rk(c) < low) { low = rk(c); att = p; }
-  const s = { v: 2, g: Math.random().toString(36).slice(2, 8), n: 0, N, tr: !!tr, deck, trump, ts, h, t: [], att, def: (att + 1) % N,
-    tw: att, passed: [], phase: 'play', defStart: 6, gone: [], kn: h.map(() => []), out: [], loser: null, msg: '', last: null };
+  const s = { v: 3, g: Math.random().toString(36).slice(2, 8), n: 0, N, tr: !!tr, teams: false, deck, trump, ts, h, t: [], att, def: (att + 1) % N,
+    passed: [], phase: 'play', defStart: 6, gone: [], kn: h.map(() => []), out: [], loser: null, losers: [], msg: '', last: null };
   s.defStart = s.h[s.def].length;
   return s;
 }
+function migrate(s) { if (s && s.v !== 3) { s.v = 3; s.teams = false; s.losers = typeof s.loser === 'number' && s.loser >= 0 ? [s.loser] : []; s.passed = s.passed || []; delete s.tw; } return s; }
 const isOut = (s, p) => s.out.includes(p);
+const foes = (s, a, b) => a !== b && (!s.teams || a % 2 !== b % 2);
 function nextActive(s, p) { for (let i = 1; i <= s.N; i++) { const q = (p + i) % s.N; if (!isOut(s, q)) return q; } return p; }
+function nextFoe(s, p) { for (let i = 1; i <= s.N; i++) { const q = (p + i) % s.N; if (!isOut(s, q) && foes(s, p, q)) return q; } return p; }
 const activeSeats = s => Array.from({ length: s.N }, (_, i) => i).filter(p => !isOut(s, p));
-// Reihenfolge der Angreifer: Hauptangreifer, dann im Uhrzeigersinn alle außer dem Verteidiger
-function throwers(s) { const o = [s.att]; for (let i = 1; i < s.N; i++) { const q = (s.att + i) % s.N; if (q !== s.def && !isOut(s, q) && q !== s.att) o.push(q); } return o; }
+// Angreifer: alle außer dem Verteidiger. Solange noch alle vier spielen, greifen nur der linke und der rechte Nachbar an –
+// der Gegenüber hält sich raus.
+const isThrower = (s, p) => p !== s.def && !isOut(s, p) && (s.N !== 4 || s.out.length > 0 || (p + 2) % 4 !== s.def);
+function throwers(s) { const o = []; for (let i = 0; i < s.N; i++) { const q = (s.att + i) % s.N; if (isThrower(s, q)) o.push(q); } return o; }
 const ranks = s => new Set(tcards(s).map(rk));
-function turnOf(s) { if (s.phase === 'over') return -1; if (s.phase === 'play' && s.t.some(x => !x.d)) return s.def; return s.tw; }
 function canAddCard(s, p, c) {
-  if (p === s.def || isOut(s, p) || !s.h[p].includes(c)) return false;
+  if (!isThrower(s, p) || !s.h[p].includes(c)) return false;
   if (!s.t.length) return p === s.att && s.phase === 'play';
   if (s.t.length >= Math.min(6, s.defStart)) return false;
   if (undef(s) >= s.h[s.def].length) return false;
   return ranks(s).has(rk(c));
 }
-const canAttack = (s, p, c) => turnOf(s) === p && p === s.tw && canAddCard(s, p, c);
-const canDefend = (s, p, c, i) => p === s.def && s.phase === 'play' && turnOf(s) === p && !!s.t[i] && !s.t[i].d && s.h[p].includes(c) && beats(c, s.t[i].a, s.ts);
+const canAttack = (s, p, c) => s.phase !== 'over' && canAddCard(s, p, c);
+const canDefend = (s, p, c, i) => p === s.def && s.phase === 'play' && !!s.t[i] && !s.t[i].d && s.h[p].includes(c) && beats(c, s.t[i].a, s.ts);
 function canTransfer(s, p, c) {
-  if (!s.tr || p !== s.def || s.phase !== 'play' || turnOf(s) !== p || !s.t.length || s.t.length >= 6) return false;
+  if (!s.tr || p !== s.def || s.phase !== 'play' || !s.t.length || s.t.length >= 6) return false;
   if (!s.t.every(x => !x.d && rk(x.a) === rk(c)) || !s.h[p].includes(c)) return false;
-  const nx = nextActive(s, p);
+  const nx = nextFoe(s, p);
   return nx !== p && s.h[nx].length >= s.t.length + 1;
 }
-const canPass = (s, p) => turnOf(s) === p && p === s.tw && s.t.length > 0;
-const canTake = (s, p) => p === s.def && s.phase === 'play' && turnOf(s) === p && s.t.some(x => !x.d);
+const canPass = (s, p) => s.phase !== 'over' && s.t.length > 0 && isThrower(s, p) && !s.passed.includes(p) && (s.phase === 'take' || undef(s) === 0);
+const canTake = (s, p) => p === s.def && s.phase === 'play' && s.t.some(x => !x.d);
+// Wer darf gerade etwas tun? Angreifer handeln gleichzeitig, es gibt keine feste Reihenfolge.
+function canAct(s, p) {
+  if (s.phase === 'over' || isOut(s, p)) return false;
+  if (!s.t.length) return p === s.att;
+  if (p === s.def) return s.phase === 'play' && undef(s) > 0;
+  return isThrower(s, p) && (canPass(s, p) || s.h[p].some(c => canAddCard(s, p, c)));
+}
+const actors = s => Array.from({ length: s.N }, (_, i) => i).filter(p => canAct(s, p));
+// "Hauptperson" für die Anzeige
+function turnOf(s) {
+  if (s.phase === 'over') return -1;
+  if (!s.t.length) return s.att;
+  if (s.phase === 'play' && undef(s) > 0) return s.def;
+  const w = throwers(s).find(q => !s.passed.includes(q));
+  return w === undefined ? s.att : w;
+}
 function pull(s, p, c) { s.h[p].splice(s.h[p].indexOf(c), 1); s.kn[p] = s.kn[p].filter(x => x !== c); }
 
 function endBout(s) {
-  const took = s.phase === 'take', cs = tcards(s), order = throwers(s);
-  if (took) { s.h[s.def].push(...cs); s.kn[s.def].push(...cs); } else s.gone.push(...cs);
+  const took = s.phase === 'take', cs = tcards(s), thr = throwers(s), oldDef = s.def;
+  if (took) { s.h[oldDef].push(...cs); s.kn[oldDef].push(...cs); } else s.gone.push(...cs);
   s.t = [];
-  for (const q of [...order, s.def]) while (s.h[q].length < 6 && s.deck.length) s.h[q].push(s.deck.pop());
-  if (!s.deck.length) for (const q of [...order, s.def]) if (!s.h[q].length && !isOut(s, q)) s.out.push(q);
+  const order = [...thr];
+  for (let i = 1; i < s.N; i++) { const q = (s.att + i) % s.N; if (!order.includes(q) && q !== oldDef && !isOut(s, q)) order.push(q); }
+  order.push(oldDef);
+  for (const q of order) while (s.h[q].length < 6 && s.deck.length) s.h[q].push(s.deck.pop());
+  if (!s.deck.length) for (const q of order) if (!s.h[q].length && !isOut(s, q)) s.out.push(q);
+  s.msg = took ? 'took' : 'bito'; s.passed = [];
   const act = activeSeats(s);
-  s.msg = took ? 'took' : 'bito';
-  if (act.length <= 1) { s.phase = 'over'; s.loser = act.length ? act[0] : -1; s.tw = null; return; }
-  const oldDef = s.def;
+  if (s.teams) {
+    const a = act.filter(p => p % 2 === 0), b = act.filter(p => p % 2 === 1);
+    if (!a.length || !b.length) {
+      s.phase = 'over';
+      if (!act.length) { s.loser = -1; s.losers = []; }
+      else { const lt = a.length ? 0 : 1; s.losers = activeAll(s).filter(p => p % 2 === lt); s.loser = act[0]; }
+      return;
+    }
+  } else if (act.length <= 1) { s.phase = 'over'; s.loser = act.length ? act[0] : -1; s.losers = act.length ? [act[0]] : []; return; }
   s.att = took ? nextActive(s, oldDef) : (isOut(s, oldDef) ? nextActive(s, oldDef) : oldDef);
-  s.def = nextActive(s, s.att);
-  s.phase = 'play'; s.tw = s.att; s.passed = []; s.defStart = s.h[s.def].length;
+  s.def = nextFoe(s, s.att);
+  s.phase = 'play'; s.defStart = s.h[s.def].length;
 }
-function doPass(s, p) {
-  s.passed.push(p);
-  const order = throwers(s), i0 = order.indexOf(p);
-  for (let k = 1; k <= order.length; k++) {
-    const q = order[(i0 + k) % order.length];
-    if (s.passed.includes(q)) continue;
-    if (s.h[q].some(c => canAddCard(s, q, c))) { s.tw = q; return; }
-    s.passed.push(q);
-  }
-  endBout(s);
-}
-// Automatische Schritte: wer nichts mehr draufwerfen kann, passt von selbst
+const activeAll = s => Array.from({ length: s.N }, (_, i) => i);
+// Automatik: wer nichts mehr dazulegen kann, ist fertig; sind alle fertig, endet die Runde
 function settle(s) {
-  for (let guard = 0; guard < 20 && s.phase !== 'over'; guard++) {
-    const q = turnOf(s);
-    if (q === s.tw && s.t.length && !s.h[q].some(c => canAddCard(s, q, c))) { doPass(s, q); continue; }
-    break;
-  }
+  if (s.phase === 'over' || !s.t.length) return;
+  for (const q of throwers(s)) if (!s.passed.includes(q) && !s.h[q].some(c => canAddCard(s, q, c))) s.passed.push(q);
+  if ((s.phase === 'take' || undef(s) === 0) && throwers(s).every(q => s.passed.includes(q))) endBout(s);
 }
 function apply(s, p, a) {
   if (!a || s.phase === 'over') return false;
-  let ok = false;
+  let ok = false, first = a.c || null;
   switch (a.t) {
-    case 'attack': if (canAttack(s, p, a.c)) { pull(s, p, a.c); s.t.push({ a: a.c, d: null, by: p }); if (s.phase === 'play') s.passed = []; ok = true; } break;
-    case 'defend': if (canDefend(s, p, a.c, a.i)) { pull(s, p, a.c); s.t[a.i].d = a.c; ok = true; } break;
-    case 'transfer': if (canTransfer(s, p, a.c)) { pull(s, p, a.c); s.t.push({ a: a.c, d: null, by: p }); s.att = p; s.def = nextActive(s, p); s.defStart = s.h[s.def].length; s.tw = p; s.passed = []; ok = true; } break;
-    case 'take': if (canTake(s, p)) { s.phase = 'take'; s.passed = []; s.tw = s.att; ok = true; } break;
-    case 'pass': if (canPass(s, p)) { doPass(s, p); ok = true; } break;
+    case 'attack': { // eine oder mehrere Karten auf einmal
+      const cs = Array.isArray(a.cs) && a.cs.length ? a.cs : [a.c];
+      if (cs.length > 6 || new Set(cs).size !== cs.length) break;
+      const h0 = [...s.h[p]], k0 = [...s.kn[p]], t0 = s.t.length; let good = true;
+      for (const c of cs) { if (!canAttack(s, p, c)) { good = false; break; } pull(s, p, c); s.t.push({ a: c, d: null, by: p }); }
+      if (!good) { s.h[p] = h0; s.kn[p] = k0; s.t.length = t0; break; }
+      s.passed = s.passed.filter(q => q !== p); first = cs[0]; ok = true; break;
+    }
+    case 'defend': if (canDefend(s, p, a.c, a.i)) { pull(s, p, a.c); s.t[a.i].d = a.c; s.passed = []; ok = true; } break;
+    case 'transfer': if (canTransfer(s, p, a.c)) { pull(s, p, a.c); s.t.push({ a: a.c, d: null, by: p }); s.att = p; s.def = nextFoe(s, p); s.defStart = s.h[s.def].length; s.passed = []; ok = true; } break;
+    case 'take': if (canTake(s, p)) { s.phase = 'take'; s.passed = []; ok = true; } break;
+    case 'pass': if (canPass(s, p)) { s.passed.push(p); ok = true; } break;
   }
   if (!ok) return false;
-  s.n++; s.last = { p, t: a.t, c: a.c || null }; if (a.t !== 'pass') s.msg = a.t === 'transfer' ? 'trans' : a.t === 'take' ? 'take' : '';
+  s.n++; s.last = { p, t: a.t, c: first }; if (a.t !== 'pass') s.msg = a.t === 'transfer' ? 'trans' : a.t === 'take' ? 'take' : '';
   settle(s);
   return true;
 }
@@ -116,7 +141,7 @@ const score = (s, c) => rk(c) + (su(c) === s.ts ? 100 : 0);
 const pick = (a, r) => a[Math.floor(r() * a.length)];
 function solve(s0, p) {
   let nodes = 0; const memo = new Map();
-  const key = s => s.h.map(h => h.slice().sort().join()).join('|') + '#' + s.t.map(x => x.a + (x.d || '')).join() + s.phase + s.att + s.def + s.tw + s.passed.join() + s.defStart;
+  const key = s => s.h.map(h => h.slice().sort().join()).join('|') + '#' + s.t.map(x => x.a + (x.d || '')).join() + s.phase + s.att + s.def + s.passed.join() + s.defStart;
   function val(s) {
     if (s.phase === 'over') return s.loser === -1 ? 0 : s.loser === p ? -1 : 1;
     if (++nodes > 12000) throw 0;
@@ -133,11 +158,11 @@ function solve(s0, p) {
   } catch (e) { return null; }
 }
 function decide(s, p, level, rnd = Math.random) {
-  if (turnOf(s) !== p) return null;
+  if (!canAct(s, p)) return null;
   const ts = s.ts, hand = [...s.h[p]].sort((a, b) => score(s, a) - score(s, b)), late = s.deck.length <= 4;
   if (level === 'easy' && rnd() < .5) level = 'normal';
-  if (level === 'hard' && !s.deck.length && activeSeats(s).length === 2 && s.h.reduce((a, h) => a + h.length, 0) + s.t.length <= 10) { const a = solve(s, p); if (a) return a; }
-  if (p === s.def && s.phase === 'play' && s.t.some(x => !x.d)) {
+  if (level === 'hard' && turnOf(s) === p && !s.deck.length && activeSeats(s).length === 2 && s.h.reduce((a, h) => a + h.length, 0) + s.t.length <= 10) { const a = solve(s, p); if (a) return a; }
+  if (p === s.def) {
     const open = s.t.map((x, i) => x.d ? -1 : i).filter(i => i >= 0);
     if (level === 'easy') {
       const tc = hand.find(c => canTransfer(s, p, c)); if (tc && rnd() < .5) return { t: 'transfer', c: tc };
@@ -154,26 +179,32 @@ function decide(s, p, level, rnd = Math.random) {
     return { t: 'take' };
   }
   const opts = hand.filter(c => canAttack(s, p, c));
-  if (!opts.length) return canPass(s, p) ? { t: 'pass' } : null;
-  if (level === 'easy') { if (s.t.length && rnd() < .5) return { t: 'pass' }; return { t: 'attack', c: pick(opts, rnd) }; }
+  const pass = canPass(s, p) ? { t: 'pass' } : null;
+  if (!opts.length) return pass;
+  if (level === 'easy') { if (s.t.length && rnd() < .5) return pass; return { t: 'attack', c: pick(opts, rnd) }; }
   const pairs = r => hand.filter(c => rk(c) === r).length;
   const lead = [...opts].sort((a, b) => (score(s, a) - pairs(rk(a)) * 2) - (score(s, b) - pairs(rk(b)) * 2));
-  if (!s.t.length) return { t: 'attack', c: lead[0] };
+  if (!s.t.length) { // Ausspiel: gleiche Werte (keine Trümpfe) gern zusammen legen
+    const c = lead[0], max = Math.min(6, s.defStart, s.h[s.def].length);
+    const mates = hand.filter(x => x !== c && rk(x) === rk(c) && (su(x) !== ts || !s.deck.length));
+    const cs = [c, ...mates].slice(0, Math.max(1, max));
+    return cs.length > 1 ? { t: 'attack', c, cs } : { t: 'attack', c };
+  }
   const c = opts.find(c => (score(s, c) < 100 && (s.phase === 'take' ? rk(c) < 13 : rk(c) < 12)) || (!s.deck.length && (score(s, c) < 100 || s.h[s.def].length <= 2)));
-  return c ? { t: 'attack', c } : { t: 'pass' };
+  return c ? { t: 'attack', c } : pass;
 }
 // Was ein Spieler sehen darf: eigene Hand, sonst nur Anzahl
 function view(s, seat) {
   return { v: 2, g: s.g, n: s.n, N: s.N, tr: s.tr, seat, trump: s.deck.length ? s.trump : null, ts: s.ts, deckN: s.deck.length,
-    counts: s.h.map(h => h.length), hand: seat >= 0 && seat < s.N ? [...s.h[seat]] : [], t: clone(s.t), att: s.att, def: s.def, tw: s.tw,
-    passed: [...s.passed], phase: s.phase, defStart: s.defStart, goneN: s.gone.length, out: [...s.out], loser: s.loser, msg: s.msg, last: s.last };
+    teams: !!s.teams, counts: s.h.map(h => h.length), hand: seat >= 0 && seat < s.N ? [...s.h[seat]] : [], t: clone(s.t), att: s.att, def: s.def, tw: turnOf(s), act: actors(s),
+    passed: [...s.passed], phase: s.phase, defStart: s.defStart, goneN: s.gone.length, out: [...s.out], loser: s.loser, losers: [...(s.losers || [])], msg: s.msg, last: s.last };
 }
 function valid(s) {
   try {
-    if (!s || s.v !== 2 || !(s.N >= 2 && s.N <= 4) || s.h.length !== s.N) return false;
+    if (!s || s.v !== 3 || !(s.N >= 2 && s.N <= 4) || s.h.length !== s.N) return false;
     const all = [...s.deck, ...s.h.flat(), ...tcards(s), ...s.gone];
     return all.length === 36 && new Set(all).size === 36 && all.every(c => CARD_RE.test(c));
   } catch (e) { return false; }
 }
-globalThis.DurakEngine = { SUITS, ALL, CARD_RE, rk, su, beats, clone, tcards, newGame, turnOf, canAttack, canAddCard, canDefend, canTransfer, canPass, canTake, apply, moves, decide, view, valid, nextActive, activeSeats, throwers, score };
+globalThis.DurakEngine = { SUITS, ALL, CARD_RE, rk, su, beats, clone, tcards, newGame, turnOf, canAttack, canAddCard, canDefend, canTransfer, canPass, canTake, canAct, actors, isThrower, foes, apply, moves, decide, view, valid, migrate, nextActive, nextFoe, activeSeats, throwers, score };
 })();
