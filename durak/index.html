@@ -635,7 +635,8 @@ function playTap(c){
     render();return}
   const ok=V.t.map((x,i)=>E.canDefend(ps,me,c,i)?i:-1).filter(i=>i>=0),tr=E.canTransfer(ps,me,c);
   if(!ok.length&&!tr)return toast('Damit kannst du nichts schlagen');
-  if(!tr&&ok.length===1&&V.t.filter(x=>!x.d).length===1)return act({t:'defend',c,i:ok[0]});
+  // Kann die Karte nur eine der offenen Karten schlagen, wird sofort geschlagen
+  if(!tr&&ok.length===1)return act({t:'defend',c,i:ok[0]});
   sel=sel===c?null:c;render();
 }
 let drag=null,noClick=false;
