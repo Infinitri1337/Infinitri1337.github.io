@@ -202,6 +202,11 @@ async function handle(b: any) {
       if (st && st.state.phase !== "over") return mine(rm, st.state, seat);
       const s = E.newGame(rm.size, rm.tr);
       if (st) s.n = st.n + 1;
+      // Revanche: der Durak der letzten Runde wird zuerst angegriffen (vom Spieler vor ihm)
+      const L = st?.state?.loser;
+      if (typeof L === "number" && L >= 0 && L < s.N) {
+        s.def = L; s.att = (L - 1 + s.N) % s.N; s.tw = s.att; s.defStart = s.h[L].length; s.msg = "rev";
+      }
       if (!await save(rm, s, st ? st.n : null)) throw new Fail("Jemand war schneller", 409);
       after(rm, s);
       return mine(rm, s, seat);

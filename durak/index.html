@@ -381,7 +381,7 @@ function render(){
     else{st=v.phase==='take'?`${nm(v.def)} nimmt – noch etwas draufwerfen?`:'Alles gedeckt – draufwerfen oder passen';sub='Nur Werte, die schon auf dem Tisch liegen'}
   }else if(busy)st='…';
   else st=`${nm(turn)} ${turn===v.def?'verteidigt':'ist dran'} …`;
-  if(!sub&&v.phase!=='over'){if(!v.t.length&&v.msg==='bito')sub='Bito – Karten aus dem Spiel';else if(!v.t.length&&v.msg==='took')sub='Karten wurden aufgenommen';else if(v.msg==='trans'&&v.t.length)sub=v.def===me?'Zu dir geschoben!':'Geschoben!'}
+  if(!sub&&v.phase!=='over'){if(!v.t.length&&v.msg==='bito')sub='Bito – Karten aus dem Spiel';else if(!v.t.length&&v.msg==='took')sub='Karten wurden aufgenommen';else if(v.msg==='trans'&&v.t.length)sub=v.def===me?'Zu dir geschoben!':'Geschoben!';else if(v.msg==='rev'&&!v.t.length)sub=v.def===me?'Revanche: Du warst der Durak – du wirst zuerst angegriffen':`Revanche: ${names[v.def]||'Der Durak'} war der Durak – wird zuerst angegriffen`}
   if(hi)sub='Tipp: '+hi.txt;
   const se=$('status');se.innerHTML='';se.append(st);if(sub){const sm=document.createElement('small');sm.textContent=sub;se.append(sm)}
   $('over').hidden=v.phase!=='over';
