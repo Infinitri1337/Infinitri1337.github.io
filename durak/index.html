@@ -326,11 +326,16 @@ table.rank{width:100%;border-collapse:collapse;font-size:14px}
 <div id="fx"></div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="engine.js"></script>
+<script src="engine.js?v=3"></script>
 <script src="supabase.js"></script>
 <script>
 {
 const E=window.DurakEngine;
+// Alte Regeldatei aus dem Zwischenspeicher erwischt? Dann alles frisch holen und neu laden (höchstens einmal).
+if(!E||!E.canAct){let tried=null;try{tried=sessionStorage.getItem('durak.fix')}catch(e){}
+  if(!tried){try{sessionStorage.setItem('durak.fix','1')}catch(e){}
+    (async()=>{try{if(window.caches)for(const k of await caches.keys())await caches.delete(k);await fetch('engine.js?v=3',{cache:'reload'});await fetch('engine.js',{cache:'reload'})}catch(e){}location.reload()})()}
+  throw new Error('alte Regeldatei – lade neu')}
 const $=id=>document.getElementById(id);
 const SY={s:'♠',h:'♥',d:'♦',c:'♣'},RN={11:'B',12:'D',13:'K',14:'A'},SUITS=E.SUITS,rk=E.rk,su=E.su;
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
