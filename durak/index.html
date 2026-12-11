@@ -206,6 +206,8 @@ table.rank{width:100%;border-collapse:collapse;font-size:14px}
 .over h2{font-size:40px}.over p{margin:0;color:var(--dim)}
 .rules{text-align:left!important;max-height:86vh;overflow:auto}.rules ul{margin:0;padding-left:1.1em;display:grid;gap:8px;font-size:15px}.rules h2{font-size:32px}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+.finger{position:fixed;left:0;top:0;width:min(42vw,170px);aspect-ratio:200/120;z-index:11;pointer-events:none;transform-origin:99% 36%;filter:drop-shadow(0 8px 12px #0008)}
+.stamp{position:fixed;z-index:11;pointer-events:none;font:700 clamp(34px,10vw,52px)/1 Oswald,Impact,sans-serif;color:var(--red);background:#fbfaf6;padding:4px 16px 6px;border:4px solid var(--red);border-radius:12px;letter-spacing:.04em;translate:-50% -50%;rotate:-8deg;box-shadow:0 8px 20px #0007}
 #fx .card{position:fixed;margin:0}
 .toast{position:fixed;left:50%;bottom:32%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:10;pointer-events:none;max-width:90vw;text-align:center}
 </style>
@@ -232,7 +234,7 @@ const SY={s:'♠',h:'♥',d:'♦',c:'♣'},RN={11:'B',12:'D',13:'K',14:'A'},SUIT
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SB_URL='https://hfpxzetxjunoqcpnhhxh.supabase.co',SB_KEY='sb_publishable_Udguv1M5pDD1qFgrGKrW9Q_jK68cleS';
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-const EMO=['Gut gespielt!','Glück gehabt …','Nimm das!','Mach mal schneller','Ups.','Revanche?'];
+const EMO=['Gut gespielt!','Glück gehabt …','Nimm das!','Schmeckt’s?','Alles einpacken, bitte!','Trumpf ist Trumpf.','War das alles?','Gleich zeig ich auf dich.','Zu langsam!','Na warte!','Uff …','Revanche?'];
 const LVLN={easy:'locker',normal:'',hard:'Profi'};
 // Zustand
 let mode=null;          // 'bot' | 'online'
@@ -302,19 +304,55 @@ function effects(v){
   const p=last;last={g:v.g,n:v.n,tc,dc,phase:v.phase,turn:E.turnOf(pseudo(v)),out:v.out.length};
   if(!p||p.g!==v.g){if(v.phase!=='over'&&!v.t.length)sfx('shuffle',.8);return}
   if(v.phase==='over'&&p.phase!=='over'){
-    if(v.loser===me){tone([[392,.18],[330,.18],[262,.35]]);buzz([80,60,80]);if(mode==='bot')botSay(firstBot(),['Durak!','Hehe. Durak.'])}
-    else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(v.loser!==-1)confetti()}
+    if(v.loser===me){tone([[392,.18],[330,.18],[262,.35]]);buzz([80,60,80]);taunt(anyBot(),'youDurak',true)}
+    else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(v.loser!==-1){confetti();taunt(v.loser,'botDurak',true)}}
     return;
   }
   if(v.out.length>p.out&&v.out.includes(me)&&!p.outMe)tone([[523,.1],[784,.2]]);
   // nach Tischkarten unterscheiden: gedeckt = Rutschen, angegriffen/geschoben = Hinlegen, Bito = Zusammenschieben, Nehmen = Auffächern
   if(tc>p.tc)sfx(dc>p.dc?'slide':'place');
-  else if(!tc&&p.tc)sfx(v.msg==='bito'?'shove':'fan');
+  else if(!tc&&p.tc){sfx(v.msg==='bito'?'shove':'fan');
+    const d=prevV?prevV.def:-1,at=prevV?prevV.att:-1;
+    if(v.msg==='took'){if(d===me)taunt(bots[at]?at:anyBot(),'youTake');else taunt(d,'botTakes')}
+    else if(v.msg==='bito'){if(d===me)taunt(bots[at]?at:anyBot(),'youBito');else taunt(d,'botBito')}}
   if(p.turn!==me&&last.turn===me&&mode==='online'){buzz(25);if(document.hidden)document.title='• Du bist dran – Durak'}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title='Durak'});
 const firstBot=()=>bots.findIndex(b=>b);
+// Der Finger zeigt auf den Durak – wer verliert, wird eine Weile ausgestupst
+const FINGER=`<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdcbc"/><stop offset="1" stop-color="#e9ad86"/></linearGradient></defs><g stroke="#5a2a1c" stroke-width="4" stroke-linejoin="round"><rect x="96" y="30" width="102" height="26" rx="13" fill="url(#sk)"/><path d="M42 40Q42 28 56 28H106Q124 28 124 44V92Q124 104 110 104H58Q42 104 42 90Z" fill="url(#sk)"/><rect x="98" y="56" width="34" height="17" rx="8.5" fill="url(#sk)"/><rect x="98" y="72" width="32" height="17" rx="8.5" fill="url(#sk)"/><rect x="96" y="88" width="28" height="15" rx="7.5" fill="url(#sk)"/><path d="M60 62Q60 47 78 47H106Q114 47 114 54.5Q114 62 106 62Z" fill="url(#sk)"/><rect x="4" y="30" width="34" height="68" rx="8" fill="#d23b33"/><rect x="30" y="33" width="14" height="62" rx="6" fill="#fbfaf6"/></g><path d="M176 35Q189 35 189 43Q189 51 176 51" fill="#ffeee0" stroke="#5a2a1c" stroke-width="2.5"/><path d="M150 34Q154 43 150 52M130 34Q134 43 130 52" fill="none" stroke="#5a2a1c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+function pointAt(seat){
+  const fx=$('fx'),W=innerWidth,H=innerHeight;let T;
+  if(seat===me){const r=$('hand').getBoundingClientRect();T=[r.left+r.width/2,r.top+12]}
+  else{const e=document.querySelector(`.op[data-s="${seat}"] .backs`);if(!e)return;const r=e.getBoundingClientRect();T=[r.left+r.width/2,r.bottom+6]}
+  const O=[W/2,H*.48];let dx=T[0]-O[0],dy=T[1]-O[1],L=Math.hypot(dx,dy);if(L<40){dx=0;dy=seat===me?1:-1;L=1}
+  const ux=dx/L,uy=dy/L,ang=Math.atan2(uy,ux)*180/Math.PI;
+  const w=document.createElement('div');w.className='finger';w.innerHTML=FINGER;fx.append(w);
+  const fw=w.offsetWidth,fh=w.offsetHeight,tip=[T[0]-ux*14,T[1]-uy*14];
+  w.style.left=(tip[0]-fw*.99)+'px';w.style.top=(tip[1]-fh*.36)+'px';w.style.rotate=ang+'deg';
+  const st=document.createElement('div');st.className='stamp';st.textContent='DURAK!';
+  st.style.left=Math.min(W-100,Math.max(100,T[0]-ux*(fw+70)))+'px';st.style.top=Math.min(H-60,Math.max(70,T[1]-uy*(fw+70)))+'px';fx.append(st);
+  const off=(k)=>`${ux*k}px ${uy*k}px`;
+  if(!RM.matches){
+    w.animate([{translate:off(-260),opacity:0},{translate:off(-30),opacity:1,offset:.25},{translate:off(0),offset:.35},{translate:off(-34),offset:.47},{translate:off(0),offset:.58},{translate:off(-34),offset:.7},{translate:off(0),offset:.81},{translate:off(-20),offset:.92},{translate:off(0)}],{duration:2100,easing:'ease-out',fill:'both'});
+    st.animate([{scale:3,opacity:0},{scale:1,opacity:1,offset:.6},{scale:1.08},{scale:1}],{duration:650,delay:450,easing:'cubic-bezier(.2,1.4,.4,1)',fill:'both'});
+  }
+  setTimeout(()=>{for(const e of[w,st]){try{e.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).onfinish=()=>e.remove()}catch(_){e.remove()}}},2900);
+}
+let overG=null,overHold=false;
 function botSay(seat,list){if(seat<0)return;setTimeout(()=>bubble(seat,pick(list)),250)}
+const TAUNT={
+  botTakes:['Hmpf.','Nur geliehen!','Sammle ich halt.','Das merk ich mir.','Die wollte ich eh.'],
+  botTrans:['Zurück an Absender!','Schieb, schieb!','Nicht mit mir.','Deins!'],
+  youTake:['Schmeckt’s?','Guten Appetit!','Alles einpacken, bitte!','Tüte dazu?','Lecker, oder?'],
+  botBito:['Zu leicht.','War das alles?','Gähn.','Mehr hast du nicht?'],
+  youBito:['Glück gehabt …','Na warte!','Hm.','Noch.'],
+  youDurak:['DURAK! DURAK!','Da zeig ich doch glatt auf dich.','Hehe. Durak.','Übung macht den Meister …','Steht dir gut!'],
+  botDurak:['Unfair!','Glück gehabt …','Das nächste Mal!','Ich will Revanche!']
+};
+let tauntAt=0;
+function taunt(seat,kind,force){if(mode!=='bot'||seat<0||!bots[seat])return;const t=Date.now();if(!force&&(t-tauntAt<2200||Math.random()>.55))return;tauntAt=t;botSay(seat,TAUNT[kind])}
+const anyBot=()=>{const b=bots.map((x,i)=>x?i:-1).filter(i=>i>=0);return b.length?pick(b):-1};
 
 // Karten fliegen lassen
 function rects(){const m=new Map();document.querySelectorAll('#game [data-k]').forEach(e=>m.set(e.dataset.k,e.getBoundingClientRect()));return m}
@@ -408,7 +446,8 @@ function render(){
   if(!sub&&v.phase!=='over'){if(!v.t.length&&v.msg==='bito')sub='Bito – Karten aus dem Spiel';else if(!v.t.length&&v.msg==='took')sub='Karten wurden aufgenommen';else if(v.msg==='trans'&&v.t.length)sub=v.def===me?'Zu dir geschoben!':'Geschoben!';else if(v.msg==='rev'&&!v.t.length)sub=v.def===me?'Revanche: Du warst der Durak – du wirst zuerst angegriffen':`Revanche: ${names[v.def]||'Der Durak'} war der Durak – wird zuerst angegriffen`}
   if(hi)sub='Tipp: '+hi.txt;
   const se=$('status');se.innerHTML='';se.append(st);if(sub){const sm=document.createElement('small');sm.textContent=sub;se.append(sm)}
-  $('over').hidden=v.phase!=='over';
+  if(v.phase==='over'&&overG!==v.g){overG=v.g;if(v.loser>=0){overHold=true;setTimeout(()=>pointAt(v.loser),350);setTimeout(()=>{overHold=false;if(V&&V.g===overG)render()},3100)}}
+  $('over').hidden=v.phase!=='over'||overHold;
   if(v.phase==='over'){
     $('overT').textContent=v.loser===-1?'Unentschieden':v.loser===me?'Du bist der Durak!':'Geschafft!';
     $('overP').textContent=v.loser===-1?'Alle gleichzeitig blank.':v.loser===me?'Beim nächsten Mal …':`${names[v.loser]||'Jemand'} ist der Durak.`;
@@ -514,7 +553,7 @@ function botMove(p){
   const s=E.clone(S),a=E.decide(E.clone(s),p,opt.lvl);
   if(!E.apply(s,p,a)&&!E.apply(s,p,{t:'take'})&&!E.apply(s,p,{t:'pass'}))return;
   commitLocal(s);
-  if(a&&Math.random()<.5){if(a.t==='take')botSay(p,['Hmpf.','Na warte …','Das merk ich mir.']);else if(a.t==='transfer')botSay(p,['Weiter geht’s!','Schieb, schieb.'])}
+  if(a&&a.t==='transfer')taunt(p,'botTrans');
 }
 $('bBot').onclick=()=>{
   const N=+opt.opp;mode='bot';me=0;sel=null;hint=null;last=null;seenG=null;prevV=null;
