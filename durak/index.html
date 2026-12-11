@@ -206,9 +206,8 @@ table.rank{width:100%;border-collapse:collapse;font-size:14px}
 .over h2{font-size:40px}.over p{margin:0;color:var(--dim)}
 .rules{text-align:left!important;max-height:86vh;overflow:auto}.rules ul{margin:0;padding-left:1.1em;display:grid;gap:8px;font-size:15px}.rules h2{font-size:32px}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
-.finger{position:fixed;left:0;top:0;width:min(42vw,170px);aspect-ratio:200/120;z-index:11;pointer-events:none;transform-origin:99% 36%;filter:drop-shadow(0 8px 12px #0008)}
-.finger3d{position:fixed;left:50%;top:50%;width:min(68vw,300px);aspect-ratio:240/260;translate:-50% -46%;z-index:11;pointer-events:none;transform-origin:50% 40%}
-.finger3d svg{width:100%;height:100%;overflow:visible}
+.hand3d{position:fixed;left:50%;top:48%;font-size:min(42vw,190px);line-height:1;translate:-50% -50%;z-index:11;pointer-events:none}
+.hand2d{position:fixed;left:0;top:0;font-size:min(26vw,118px);line-height:1;z-index:11;pointer-events:none;filter:drop-shadow(0 8px 10px #0009)}
 .vign{position:fixed;inset:0;z-index:10;pointer-events:none;background:radial-gradient(circle at 50% 46%,transparent 0 22%,#000a 70%)}
 .stamp{position:fixed;z-index:11;pointer-events:none;font:700 clamp(34px,10vw,52px)/1 Oswald,Impact,sans-serif;color:var(--red);background:#fbfaf6;padding:4px 16px 6px;border:4px solid var(--red);border-radius:12px;letter-spacing:.04em;translate:-50% -50%;rotate:-8deg;box-shadow:0 8px 20px #0007}
 #fx .card{position:fixed;margin:0}
@@ -308,7 +307,7 @@ function effects(v){
   if(!p||p.g!==v.g){if(v.phase!=='over'&&!v.t.length)sfx('shuffle',.8);return}
   if(v.phase==='over'&&p.phase!=='over'){
     if(v.loser===me){tone([[392,.18],[330,.18],[262,.35]]);buzz([80,60,80]);taunt(anyBot(),'youDurak',true)}
-    else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(v.loser!==-1){confetti();taunt(v.loser,'botDurak',true)}}
+    else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(v.loser!==-1){confetti();const L=v.loser;setTimeout(()=>taunt(L,'botDurak',true),3000)}}
     return;
   }
   if(v.out.length>p.out&&v.out.includes(me)&&!p.outMe)tone([[523,.1],[784,.2]]);
@@ -322,43 +321,38 @@ function effects(v){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title='Durak'});
 const firstBot=()=>bots.findIndex(b=>b);
-// Der Finger zeigt auf den Durak – wer verliert, wird eine Weile ausgestupst
-const FINGER=`<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdcbc"/><stop offset="1" stop-color="#e9ad86"/></linearGradient></defs><g stroke="#5a2a1c" stroke-width="4" stroke-linejoin="round"><rect x="96" y="30" width="102" height="26" rx="13" fill="url(#sk)"/><path d="M42 40Q42 28 56 28H106Q124 28 124 44V92Q124 104 110 104H58Q42 104 42 90Z" fill="url(#sk)"/><rect x="98" y="56" width="34" height="17" rx="8.5" fill="url(#sk)"/><rect x="98" y="72" width="32" height="17" rx="8.5" fill="url(#sk)"/><rect x="96" y="88" width="28" height="15" rx="7.5" fill="url(#sk)"/><path d="M60 62Q60 47 78 47H106Q114 47 114 54.5Q114 62 106 62Z" fill="url(#sk)"/><rect x="4" y="30" width="34" height="68" rx="8" fill="#d23b33"/><rect x="30" y="33" width="14" height="62" rx="6" fill="#fbfaf6"/></g><path d="M176 35Q189 35 189 43Q189 51 176 51" fill="#ffeee0" stroke="#5a2a1c" stroke-width="2.5"/><path d="M150 34Q154 43 150 52M130 34Q134 43 130 52" fill="none" stroke="#5a2a1c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
-// Frontalansicht: die Fingerkuppe zeigt aus dem Bildschirm direkt auf dich
-const FINGER3D=`<svg viewBox="0 0 240 260" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="tp" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#ffe9d6"/><stop offset=".55" stop-color="#f3bb93"/><stop offset="1" stop-color="#d48d66"/></radialGradient><linearGradient id="fs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c7a3"/><stop offset="1" stop-color="#d9946c"/></linearGradient><radialGradient id="tb" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#f7cba8"/><stop offset="1" stop-color="#d7936b"/></radialGradient></defs><g stroke="#5a2a1c" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M56 262L72 194Q120 178 168 194L184 262Z" fill="#d23b33"/><path d="M68 204Q120 184 172 204L168 224Q120 206 72 224Z" fill="#fbfaf6"/><path d="M60 150Q58 102 104 96H150Q188 100 186 146Q188 198 150 204H92Q60 200 60 150Z" fill="url(#fs)"/><rect x="84" y="150" width="96" height="21" rx="10.5" fill="url(#fs)"/><rect x="88" y="168" width="88" height="19" rx="9.5" fill="url(#fs)"/><rect x="95" y="184" width="74" height="17" rx="8.5" fill="url(#fs)"/><path d="M64 152Q68 128 96 132L134 140Q147 145 142 157Q137 168 122 163L90 158Q70 162 64 152Z" fill="url(#fs)"/><path d="M76 108Q76 150 92 168H148Q164 150 164 108Z" fill="url(#tb)"/><path d="M88 156Q120 170 152 156M93 164Q120 176 147 164" fill="none" stroke-width="3.5"/><circle cx="120" cy="98" r="48" fill="url(#tp)"/><path d="M86 78Q120 44 154 78Q152 108 120 114Q88 108 86 78Z" fill="#ffeadb"/><path d="M95 82Q120 62 145 82" fill="none" stroke-width="3" opacity=".55"/></g><ellipse cx="106" cy="74" rx="12" ry="6" fill="#fff" opacity=".7" transform="rotate(-18 106 74)"/><path d="M84 120Q120 140 156 120" fill="none" stroke="#c98563" stroke-width="5" opacity=".5" stroke-linecap="round"/></svg>`;
+// Der Finger zeigt auf den Durak – als Emoji-Hand des Geräts (Apple, Google, Samsung …), die sieht überall sauber aus
+const EFONT='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+const emojiOK=(()=>{const m={};return ch=>{if(ch in m)return m[ch];let ok=false;try{const c=document.createElement('canvas');c.width=c.height=40;const x=c.getContext('2d');x.font='32px '+EFONT;x.textBaseline='top';x.fillText(ch,2,2);const d=x.getImageData(0,0,40,40).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>40&&(Math.abs(d[i]-d[i+1])>25||Math.abs(d[i+1]-d[i+2])>25))n++;ok=n>30}catch(e){}return m[ch]=ok}})();
+function handEl(ch,cls){const e=document.createElement('div');e.className=cls;e.textContent=ch;e.style.fontFamily=EFONT;$('fx').append(e);return e}
+function stampEl(x,y){const st=document.createElement('div');st.className='stamp';st.textContent='DURAK!';st.style.left=x+'px';st.style.top=y+'px';$('fx').append(st);
+  if(!RM.matches)st.animate([{scale:3,opacity:0},{scale:1,opacity:1,offset:.6},{scale:1.08},{scale:1}],{duration:650,delay:500,easing:'cubic-bezier(.2,1.4,.4,1)',fill:'both'});return st}
+function fadeAll(list){setTimeout(()=>{for(const e of list){try{e.animate([{opacity:1},{opacity:0}],{duration:320,fill:'forwards'}).onfinish=()=>e.remove()}catch(_){e.remove()}}},2900)}
 function pointAtMe(){
-  const fx=$('fx'),vg=document.createElement('div');vg.className='vign';fx.append(vg);
-  const w=document.createElement('div');w.className='finger3d';w.innerHTML=FINGER3D;fx.append(w);
-  const st=document.createElement('div');st.className='stamp';st.textContent='DURAK!';st.style.left='50%';st.style.top=Math.max(70,innerHeight*.16)+'px';fx.append(st);
+  const vg=document.createElement('div');vg.className='vign';$('fx').append(vg);
+  const ch=emojiOK('🫵')?'🫵':'👇',w=handEl(ch,'hand3d');
+  const st=stampEl(innerWidth/2,Math.max(80,innerHeight*.17));
   if(!RM.matches){
     vg.animate([{opacity:0},{opacity:1}],{duration:400,fill:'both'});
-    const sh=(sc,blur,ds)=>({scale:sc,filter:`blur(${blur}px) drop-shadow(0 ${ds}px ${ds*1.4}px #000b)`});
-    w.animate([{...sh(.12,8,2),opacity:0,rotate:'-8deg'},{...sh(1.25,0,22),opacity:1,rotate:'3deg',offset:.18},{...sh(1.08,0,14),rotate:'0deg',offset:.27},{...sh(1.5,0,30),rotate:'-2deg',offset:.38},{...sh(1.12,0,16),offset:.48},{...sh(1.55,0,32),rotate:'2deg',offset:.6},{...sh(1.16,0,16),offset:.7},{...sh(1.62,0,34),rotate:'-1deg',offset:.84},{...sh(1.34,0,24),rotate:'0deg'}],{duration:2400,easing:'ease-out',fill:'both'});
-    // bei jedem Stupser wackelt der Tisch
+    const k=(sc,bl,ds,r)=>({scale:sc,rotate:r+'deg',filter:`blur(${bl}px) drop-shadow(0 ${ds}px ${ds*1.3}px #000c)`});
+    w.animate([{...k(.1,10,2,-14),opacity:0},{...k(1.2,0,20,4),opacity:1,offset:.18},{...k(1,0,12,0),offset:.27},{...k(1.42,0,30,-3),offset:.38},{...k(1.06,0,14,0),offset:.48},{...k(1.48,0,32,3),offset:.6},{...k(1.08,0,14,0),offset:.7},{...k(1.56,0,34,-2),offset:.84},{...k(1.26,0,22,0)}],{duration:2400,easing:'ease-out',fill:'both'});
     for(const t of[.18,.38,.6,.84])setTimeout(()=>{try{$('game').animate([{translate:'0 0'},{translate:'0 6px'},{translate:'0 -3px'},{translate:'0 0'}],{duration:160})}catch(e){}},2400*t);
-    st.animate([{scale:3,opacity:0},{scale:1,opacity:1,offset:.6},{scale:1.08},{scale:1}],{duration:650,delay:500,easing:'cubic-bezier(.2,1.4,.4,1)',fill:'both'});
   }
-  buzz([70,130,70,230,70,230,90]);
-  setTimeout(()=>{for(const e of[w,st,vg]){try{e.animate([{opacity:1},{opacity:0}],{duration:320,fill:'forwards'}).onfinish=()=>e.remove()}catch(_){e.remove()}}},2900);
+  buzz([70,130,70,230,70,230,90]);fadeAll([w,st,vg]);
 }
 function pointAt(seat){
   if(seat===me)return pointAtMe();
-  const fx=$('fx'),W=innerWidth,H=innerHeight;let T;
-  if(seat===me){const r=$('hand').getBoundingClientRect();T=[r.left+r.width/2,r.top+12]}
-  else{const e=document.querySelector(`.op[data-s="${seat}"] .backs`);if(!e)return;const r=e.getBoundingClientRect();T=[r.left+r.width/2,r.bottom+6]}
-  const O=[W/2,H*.48];let dx=T[0]-O[0],dy=T[1]-O[1],L=Math.hypot(dx,dy);if(L<40){dx=0;dy=seat===me?1:-1;L=1}
-  const ux=dx/L,uy=dy/L,ang=Math.atan2(uy,ux)*180/Math.PI;
-  const w=document.createElement('div');w.className='finger';w.innerHTML=FINGER;fx.append(w);
-  const fw=w.offsetWidth,fh=w.offsetHeight,tip=[T[0]-ux*14,T[1]-uy*14];
-  w.style.left=(tip[0]-fw*.99)+'px';w.style.top=(tip[1]-fh*.36)+'px';w.style.rotate=ang+'deg';
-  const st=document.createElement('div');st.className='stamp';st.textContent='DURAK!';
-  st.style.left=Math.min(W-100,Math.max(100,T[0]-ux*(fw+70)))+'px';st.style.top=Math.min(H-60,Math.max(70,T[1]-uy*(fw+70)))+'px';fx.append(st);
-  const off=(k)=>`${ux*k}px ${uy*k}px`;
-  if(!RM.matches){
-    w.animate([{translate:off(-260),opacity:0},{translate:off(-30),opacity:1,offset:.25},{translate:off(0),offset:.35},{translate:off(-34),offset:.47},{translate:off(0),offset:.58},{translate:off(-34),offset:.7},{translate:off(0),offset:.81},{translate:off(-20),offset:.92},{translate:off(0)}],{duration:2100,easing:'ease-out',fill:'both'});
-    st.animate([{scale:3,opacity:0},{scale:1,opacity:1,offset:.6},{scale:1.08},{scale:1}],{duration:650,delay:450,easing:'cubic-bezier(.2,1.4,.4,1)',fill:'both'});
-  }
-  setTimeout(()=>{for(const e of[w,st]){try{e.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).onfinish=()=>e.remove()}catch(_){e.remove()}}},2900);
+  const e=document.querySelector(`.op[data-s="${seat}"] .backs`);if(!e)return;const r=e.getBoundingClientRect(),T=[r.left+r.width/2,r.bottom+4];
+  const W=innerWidth,H=innerHeight,O=[W/2,H*.5];let dx=T[0]-O[0],dy=T[1]-O[1];const L=Math.hypot(dx,dy)||1;const ux=dx/L,uy=dy/L;
+  // 👉 zeigt nach rechts, 👈 nach links – so steht die Hand nie auf dem Kopf
+  const right=ux>=0,ch=right?'👉':'👈',ang=Math.atan2(uy,ux)*180/Math.PI+(right?0:180);
+  const w=handEl(ch,'hand2d'),size=w.offsetWidth;
+  const C=[T[0]-ux*size*.62,T[1]-uy*size*.62];
+  w.style.left=(C[0]-size/2)+'px';w.style.top=(C[1]-size/2)+'px';w.style.rotate=ang+'deg';
+  const st=stampEl(Math.min(W-100,Math.max(100,T[0]-ux*(size*1.3+40))),Math.min(H-60,Math.max(70,T[1]-uy*(size*1.3+40))));
+  if(!RM.matches){const off=k=>`${ux*k}px ${uy*k}px`;
+    w.animate([{translate:off(-240),opacity:0,scale:.6},{translate:off(-24),opacity:1,scale:1,offset:.25},{translate:off(0),offset:.35},{translate:off(-30),offset:.47},{translate:off(0),offset:.58},{translate:off(-30),offset:.7},{translate:off(0),offset:.81},{translate:off(-16),offset:.92},{translate:off(0)}],{duration:2100,easing:'ease-out',fill:'both'});}
+  fadeAll([w,st]);
 }
 let overG=null,overHold=false;
 function botSay(seat,list){if(seat<0)return;setTimeout(()=>bubble(seat,pick(list)),250)}
