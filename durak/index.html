@@ -399,9 +399,31 @@ async function act(a){
   if(!V||V.phase==='over'||busy)return;
   sel=null;hint=null;
   if(mode==='bot'){const s=E.clone(S);if(!E.apply(s,me,a))return toast('Zug nicht erlaubt');commitLocal(s);return}
-  busy=true;$('game').classList.add('busy');render();
-  try{const r=await call('act',{code,a});if(r.error)toast(r.error)}catch(e){toast('Keine Verbindung – nochmal versuchen')}
-  busy=false;$('game').classList.remove('busy');await refresh();
+  // Sofort zeigen, was ich gespielt habe – der Server bestätigt gleich danach
+  const before=V;busy=true;
+  const o=optimistic(V,a);if(o){V=o;render()}
+  let r=null;
+  try{r=await call('act',{code,a})}catch(e){}
+  busy=false;
+  if(!r||r.error){toast(r&&r.error?r.error:'Keine Verbindung – nochmal versuchen');V=before;seenG=null;render();refresh();return}
+  applyMine(r);
+}
+function optimistic(v,a){
+  const ps=pseudo(v),o=E.clone(v);
+  if(a.t==='attack'&&E.canAttack(ps,me,a.c)){o.t.push({a:a.c,d:null,by:me});if(o.phase==='play')o.passed=[]}
+  else if(a.t==='defend'&&E.canDefend(ps,me,a.c,a.i)){o.t[a.i].d=a.c}
+  else if(a.t==='transfer'&&E.canTransfer(ps,me,a.c)){o.t.push({a:a.c,d:null,by:me});o.att=me;o.def=E.nextActive(ps,me);o.tw=me;o.passed=[];o.msg='trans'}
+  else return null;
+  o.hand=o.hand.filter(c=>c!==a.c);o.counts[me]--;if(a.t!=='transfer')o.msg='';o.pend=true;return o;
+}
+// Antwort des Servers auf meinen Zug: enthält meine neue Sicht samt Hand – kein Nachladen nötig
+function applyMine(r){
+  if(!r||!r.view)return refresh();
+  if(Array.isArray(r.seats)){names=r.seats.map((s,i)=>i===me?'Du':String(s.name||'?').slice(0,16));bots=r.seats.map(s=>!!s.bot)}
+  if(Array.isArray(r.sc))sc=r.sc.map(x=>x|0);
+  const v=r.view;if(V&&!V.pend&&V.g===v.g&&v.n<V.n)return;
+  v.hand=(v.hand||[]).filter(c=>E.CARD_RE.test(c));
+  V={...v,seat:me};if($('game').hidden)show('game');render();scheduleTick();
 }
 function playTap(c){
   if(!myTurnNow()||!V.hand.includes(c))return;const ps=pseudo(V);
@@ -524,8 +546,9 @@ async function onRoom(rm){
   me=mySeat;names=seats.map((s,i)=>i===me?'Du':String(s.name||'?').slice(0,16));bots=seats.map(s=>!!s.bot);sc=Array.isArray(rm.sc)?rm.sc.map(x=>x|0):[];
   if(!rm.pub){V=null;renderWait();show('wait');return}
   const pub=rm.pub;
-  if(V&&V.g===pub.g&&pub.n<V.n)return; // veraltet
-  let hand=V&&V.g===pub.g&&V.n===pub.n?V.hand:null;
+  if(V&&V.g===pub.g&&(pub.n<V.n||(V.pend&&pub.n<=V.n)))return; // veraltet
+  // Meine Hand ändert sich nur durch eigene Züge (kommen mit der Antwort) oder beim Ziehen/Nehmen (dann ändert sich die Anzahl)
+  let hand=V&&V.g===pub.g&&(V.n===pub.n||(Array.isArray(pub.counts)&&pub.counts[me]===V.hand.length))?V.hand:null;
   if(!hand){const {data}=await client().from('durak_hands').select('cards,n').eq('code',code).eq('seat',me).maybeSingle();
     hand=data&&Array.isArray(data.cards)?data.cards.filter(c=>E.CARD_RE.test(c)):[];
     if(data&&data.n!==pub.n)setTimeout(refresh,400);}
@@ -536,15 +559,17 @@ function scheduleTick(){
   clearTimeout(tickT);if(!V||V.phase==='over')return;
   const t=E.turnOf(pseudo(V));if(t<0||!bots[t])return;
   const humans=bots.map((b,i)=>b?-1:i).filter(i=>i>=0),rank=Math.max(0,humans.indexOf(me));
-  const n=V.n;tickT=setTimeout(async()=>{if(V&&V.n===n){try{await fetch(SB_URL+'/functions/v1/durak',{method:'POST',headers:{'content-type':'application/json',apikey:SB_KEY},body:JSON.stringify({action:'tick',code,n})})}catch(e){}refresh()}},800+rank*700+Math.random()*200);
+  // Die Computer ziehen auf dem Server von selbst; nur falls es hängt, stößt die App nach
+  const n=V.n;tickT=setTimeout(async()=>{if(V&&V.n===n&&mode==='online'){try{await fetch(SB_URL+'/functions/v1/durak',{method:'POST',headers:{'content-type':'application/json',apikey:SB_KEY},body:JSON.stringify({action:'tick',code,n})})}catch(e){}refresh()}},2500+rank*900);
 }
 function renderWait(){
   const seats=room.seats||[];$('wCode').textContent=code;
   $('wSeats').innerHTML=Array.from({length:room.size},(_,i)=>{const s=seats[i];return s?`<div class="seat"><span class="av">${esc(String(s.name||'?')[0]||'?')}</span>${esc(s.name||'?')}${s.pid===prof.pid?' (du)':''}${s.bot?' · Computer':''}${online.has(i)&&s.pid!==prof.pid?' <span class="dot on"></span>':''}</div>`:`<div class="seat free"><span class="av"></span>Platz frei</div>`}).join('');
   $('wHost').hidden=room.host!==prof.pid||seats.length>=room.size;
 }
+const warm=()=>{try{fetch(SB_URL+'/functions/v1/durak',{method:'POST',headers:{'content-type':'application/json',apikey:SB_KEY},body:'{"action":"ping"}'}).catch(()=>{})}catch(e){}};
 function enter(c){
-  code=c;mode='online';V=null;prevV=null;sel=null;hint=null;last=null;seenG=null;online=new Set();store.set('durak.room',c);
+  warm();code=c;mode='online';V=null;prevV=null;sel=null;hint=null;last=null;seenG=null;online=new Set();store.set('durak.room',c);
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   const cl=client();if(!cl)return;
   if(ch){cl.removeChannel(ch);ch=null}
@@ -566,7 +591,7 @@ $('bFill').onclick=async()=>{$('wErr').textContent='';const r=await call('fill',
 $('bEmo').onclick=()=>{$('emo').hidden=!$('emo').hidden};
 $('emo').innerHTML=EMO.map((t,i)=>`<button data-e="${i}">${t}</button>`).join('');
 $('emo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;$('emo').hidden=true;R.emit('emote',{k:+b.dataset.e})});
-$('bAgain').onclick=async()=>{hint=null;if(mode==='bot'){commitLocal(E.newGame(S.N,S.tr));return}const r=await call('again',{code}).catch(()=>({error:'Keine Verbindung'}));if(r.error)toast(r.error);refresh()};
+$('bAgain').onclick=async()=>{hint=null;if(mode==='bot'){commitLocal(E.newGame(S.N,S.tr));return}const r=await call('again',{code}).catch(()=>({error:'Keine Verbindung'}));if(r.error){toast(r.error);refresh()}else applyMine(r)};
 function refreshResume(){const r=store.get('durak.room'),b=$('bResume');b.hidden=!(r&&prof);if(r){b.textContent=`Zurück in Raum ${r}`;b.onclick=()=>join(r)}}
 
 // ---------- Ansichten ----------
@@ -626,7 +651,7 @@ function netUI(){const off=!navigator.onLine;$('net').hidden=!off;$('bCreate').d
 addEventListener('online',()=>{netUI();loadRank()});addEventListener('offline',netUI);
 (()=>{
   try{if(window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}})}catch(e){sb=null}
-  netUI();statsUI();refreshResume();loadRank();
+  netUI();statsUI();refreshResume();loadRank();if(navigator.onLine)warm();
   const m=/^#([A-Za-z0-9]{4})$/.exec(location.hash);
   if(m){$('code').value=m[1].toUpperCase();err(`Du bist zu Raum ${m[1].toUpperCase()} eingeladen. ${prof?'Tippe auf „Beitreten“.':'Gib oben deinen Namen ein und tippe auf „Beitreten“.'}`,true);setTimeout(()=>(prof?$('bJoin'):$('name')).scrollIntoView({block:'center'}),300)}
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

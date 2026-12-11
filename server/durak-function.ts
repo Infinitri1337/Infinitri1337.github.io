@@ -1,9 +1,12 @@
 // Durak-Spielleiter: hält den vollständigen Spielstand geheim, prüft jeden Zug,
 // spielt für Computer-Gegner und führt Profile und Rangliste.
+// Schnell: ein Datenbankaufruf zum Laden, einer zum Speichern; Computer ziehen im Hintergrund.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import "./engine.js";
 // deno-lint-ignore no-explicit-any
 const E: any = (globalThis as any).DurakEngine;
+// deno-lint-ignore no-explicit-any
+declare const EdgeRuntime: any;
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -13,6 +16,8 @@ const CORS = {
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 class Fail extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const BOT_DELAY = 550;
 
 async function sha(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -20,71 +25,96 @@ async function sha(s: string) {
 }
 const cleanName = (n: unknown) => String(n ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16) || "Spieler";
 const UUID = /^[0-9a-f-]{36}$/i, CODE = /^[A-Z0-9]{4}$/;
+const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 // deno-lint-ignore no-explicit-any
-async function auth(b: any) {
-  if (!UUID.test(String(b.pid)) || typeof b.secret !== "string") throw new Fail("Profil fehlt", 401);
-  const { data } = await sb.from("durak_profiles").select("id,name,secret_hash").eq("id", b.pid).maybeSingle();
-  if (!data || data.secret_hash !== await sha(b.secret)) throw new Fail("Profil ungültig", 401);
-  return data as { id: string; name: string };
-}
-async function room(code: unknown) {
+type Loaded = { room: any; st: { n: number; state: any } | null; prof: any };
+async function load(code: unknown, pid?: unknown): Promise<Loaded> {
   const c = String(code ?? "").toUpperCase();
   if (!CODE.test(c)) throw new Fail("Code ungültig");
-  const { data } = await sb.from("durak_rooms").select("*").eq("code", c).maybeSingle();
-  if (!data) throw new Fail("Raum nicht gefunden", 404);
-  return data;
+  const p = UUID.test(String(pid)) ? String(pid) : NOBODY;
+  const { data, error } = await sb.rpc("durak_srv_load", { p_code: c, p_pid: p });
+  if (error) throw new Fail("Server gerade nicht erreichbar", 500);
+  if (!data?.room) throw new Fail("Raum nicht gefunden", 404);
+  return data as Loaded;
 }
-async function loadState(code: string) {
-  const { data } = await sb.from("durak_state").select("n,state").eq("code", code).maybeSingle();
-  return data as { n: number; state: any } | null;
+// deno-lint-ignore no-explicit-any
+async function authed(b: any, prof: any) {
+  if (!prof || typeof b.secret !== "string" || prof.secret_hash !== await sha(b.secret)) throw new Fail("Profil ungültig", 401);
+  return prof as { id: string; name: string };
 }
-// Speichert den Stand nur, wenn niemand dazwischen gezogen hat (n als Versionszähler)
+// deno-lint-ignore no-explicit-any
+async function authOnly(b: any) {
+  if (!UUID.test(String(b.pid)) || typeof b.secret !== "string") throw new Fail("Profil fehlt", 401);
+  const { data } = await sb.from("durak_profiles").select("id,name,secret_hash").eq("id", b.pid).maybeSingle();
+  return authed(b, data);
+}
+// Speichert nur, wenn niemand dazwischen gezogen hat (n als Versionszähler). false = zu spät.
 // deno-lint-ignore no-explicit-any
 async function save(rm: any, s: any, prevN: number | null) {
-  if (prevN === null) {
-    const { error } = await sb.from("durak_state").upsert({ code: rm.code, n: s.n, state: s });
-    if (error) throw new Fail("Speichern fehlgeschlagen", 500);
-  } else {
-    const { data, error } = await sb.from("durak_state").update({ n: s.n, state: s }).eq("code", rm.code).eq("n", prevN).select("code");
-    if (error) throw new Fail("Speichern fehlgeschlagen", 500);
-    if (!data?.length) throw new Fail("Jemand war schneller – bitte nochmal", 409);
-  }
-  const hands = rm.seats.map((st: any, i: number) => ({ code: rm.code, seat: i, pid: st.pid ?? "00000000-0000-0000-0000-000000000000", n: s.n, cards: s.h[i] }));
-  await sb.from("durak_hands").upsert(hands);
-  const upd: any = { pub: E.view(s, -1), updated_at: new Date().toISOString() };
-  if (s.phase === "over" && rm.pub?.phase !== "over" ) {
-    const sc = Array.isArray(rm.sc) && rm.sc.length === rm.size ? [...rm.sc] : Array(rm.size).fill(0);
-    if (s.loser >= 0) sc[s.loser]++;
-    upd.sc = sc;
-    await recordResult(rm, s);
-  }
-  await sb.from("durak_rooms").update(upd).eq("code", rm.code);
-  rm.pub = upd.pub; if (upd.sc) rm.sc = upd.sc;
+  const ended = s.phase === "over" && rm.pub?.phase !== "over";
+  let sc = null;
+  if (ended) { sc = Array.isArray(rm.sc) && rm.sc.length === rm.size ? [...rm.sc] : Array(rm.size).fill(0); if (s.loser >= 0) sc[s.loser]++; }
+  const hands = rm.seats.map((st: any, i: number) => ({ seat: i, pid: st.pid ?? NOBODY, cards: s.h[i] }));
+  const pub = E.view(s, -1);
+  const { data, error } = await sb.rpc("durak_srv_save", { p_code: rm.code, p_prev: prevN, p_n: s.n, p_state: s, p_hands: hands, p_pub: pub, p_sc: sc });
+  if (error) throw new Fail("Speichern fehlgeschlagen", 500);
+  if (data !== true) return false;
+  rm.pub = pub; if (sc) rm.sc = sc;
+  if (ended) await recordResult(rm, s);
+  return true;
 }
 // deno-lint-ignore no-explicit-any
 async function recordResult(rm: any, s: any) {
-  const humans = rm.seats.map((st: any, i: number) => ({ ...st, i })).filter((st: any) => !st.bot && st.pid);
+  const humans = rm.seats.filter((st: any) => !st.bot && st.pid);
   if (humans.length < 2) return; // nur Spiele unter Menschen zählen für die Rangliste
-  const loserSeat = rm.seats[s.loser];
-  const loser = s.loser >= 0 && loserSeat && !loserSeat.bot ? loserSeat.pid : null;
+  const ls = rm.seats[s.loser];
+  const loser = s.loser >= 0 && ls && !ls.bot ? ls.pid : null;
   await sb.from("durak_results").insert({ code: rm.code, players: humans.map((h: any) => h.pid), loser });
-  for (const h of humans) {
+  await Promise.all(humans.map(async (h: any) => {
     const { data } = await sb.from("durak_profiles").select("games,durak").eq("id", h.pid).maybeSingle();
     if (data) await sb.from("durak_profiles").update({ games: data.games + 1, durak: data.durak + (h.pid === loser ? 1 : 0) }).eq("id", h.pid);
-  }
+  }));
 }
+// deno-lint-ignore no-explicit-any
+const botTurn = (rm: any, s: any) => { const p = E.turnOf(s); return p >= 0 && rm.seats[p]?.bot ? p : -1; };
+// Computer ziehen im Hintergrund nacheinander, solange einer dran ist
+// deno-lint-ignore no-explicit-any
+function runBots(code: string, n: number) {
+  const job = (async () => {
+    let expect = n;
+    for (let k = 0; k < 60; k++) {
+      await sleep(BOT_DELAY);
+      const { room: rm, st } = await load(code);
+      if (!st || st.n !== expect) return; // jemand anderes hat übernommen
+      const s = st.state, p = botTurn(rm, s);
+      if (p < 0) return;
+      const a = E.decide(E.clone(s), p, rm.seats[p].lvl || "normal");
+      if (!E.apply(s, p, a) && !E.apply(s, p, { t: "take" }) && !E.apply(s, p, { t: "pass" })) return;
+      if (!await save(rm, s, st.n)) return;
+      expect = s.n;
+    }
+  })().catch((e) => console.error("bots", e));
+  try { EdgeRuntime.waitUntil(job); } catch (_) { /* lokal */ }
+}
+// deno-lint-ignore no-explicit-any
+function after(rm: any, s: any) { if (s.phase !== "over" && botTurn(rm, s) >= 0) runBots(rm.code, s.n); }
 // deno-lint-ignore no-explicit-any
 async function start(rm: any) {
   const s = E.newGame(rm.size, rm.tr);
   await save(rm, s, null);
+  after(rm, s);
   return s;
 }
 const seatOf = (rm: any, pid: string) => rm.seats.findIndex((s: any) => s.pid === pid);
+// Was der Aufrufer nach seinem Zug braucht: seine Sicht samt Hand
+// deno-lint-ignore no-explicit-any
+const mine = (rm: any, s: any, seat: number) => ({ n: s.n, view: E.view(s, seat), seats: rm.seats, sc: rm.sc });
 
 // deno-lint-ignore no-explicit-any
 async function handle(b: any) {
   switch (b.action) {
+    case "ping": return { ok: true };
     case "profile": {
       const name = cleanName(b.name);
       if (UUID.test(String(b.pid)) && typeof b.secret === "string") {
@@ -100,7 +130,7 @@ async function handle(b: any) {
       return { pid: data.id, secret, name };
     }
     case "create": {
-      const me = await auth(b);
+      const me = await authOnly(b);
       const size = Math.max(2, Math.min(4, Number(b.size) | 0));
       for (let i = 0; i < 6; i++) {
         const code = Array.from({ length: 4 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
@@ -111,9 +141,9 @@ async function handle(b: any) {
       throw new Fail("Kein freier Code gefunden", 500);
     }
     case "join": {
-      const me = await auth(b);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const rm = await room(b.code);
+        const { room: rm, prof } = await load(b.code, b.pid);
+        const me = await authed(b, prof);
         const have = seatOf(rm, me.id);
         if (have >= 0) {
           if (rm.seats[have].name !== me.name) { rm.seats[have].name = me.name; await sb.from("durak_rooms").update({ seats: rm.seats }).eq("code", rm.code); }
@@ -130,8 +160,8 @@ async function handle(b: any) {
       throw new Fail("Beitreten gerade nicht möglich – nochmal versuchen", 409);
     }
     case "fill": {
-      const me = await auth(b);
-      const rm = await room(b.code);
+      const { room: rm, prof } = await load(b.code, b.pid);
+      const me = await authed(b, prof);
       if (rm.host !== me.id) throw new Fail("Nur wer den Raum erstellt hat, kann auffüllen", 403);
       if (rm.pub) return { ok: true };
       const lvl = ["easy", "normal", "hard"].includes(b.lvl) ? b.lvl : "normal";
@@ -143,41 +173,44 @@ async function handle(b: any) {
       return { ok: true };
     }
     case "act": {
-      const me = await auth(b);
-      const rm = await room(b.code);
+      const { room: rm, st, prof } = await load(b.code, b.pid);
+      const me = await authed(b, prof);
       const seat = seatOf(rm, me.id); if (seat < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
-      const st = await loadState(rm.code); if (!st) throw new Fail("Spiel läuft noch nicht");
+      if (!st) throw new Fail("Spiel läuft noch nicht");
       const s = st.state;
       const a = b.a && typeof b.a === "object" ? { t: String(b.a.t), c: b.a.c == null ? undefined : String(b.a.c), i: b.a.i == null ? undefined : Number(b.a.i) } : null;
       if (!E.apply(s, seat, a)) throw new Fail("Zug nicht erlaubt", 422);
-      await save(rm, s, st.n);
-      return { n: s.n };
+      if (!await save(rm, s, st.n)) throw new Fail("Jemand war schneller – bitte nochmal", 409);
+      after(rm, s);
+      return mine(rm, s, seat);
     }
-    case "tick": { // ein Computer-Zug, wenn ein Computer dran ist
-      const rm = await room(b.code);
-      const st = await loadState(rm.code); if (!st) return { n: null };
-      const s = st.state, p = E.turnOf(s);
-      if (p < 0 || !rm.seats[p]?.bot || (typeof b.n === "number" && b.n !== st.n)) return { n: st.n };
+    case "tick": { // Rückfall: falls die Computer im Hintergrund hängen
+      const { room: rm, st } = await load(b.code);
+      if (!st) return { n: null };
+      const s = st.state, p = botTurn(rm, s);
+      if (p < 0 || (typeof b.n === "number" && b.n !== st.n)) return { n: st.n };
       const a = E.decide(E.clone(s), p, rm.seats[p].lvl || "normal");
       if (!E.apply(s, p, a) && !E.apply(s, p, { t: "take" }) && !E.apply(s, p, { t: "pass" })) return { n: st.n };
-      try { await save(rm, s, st.n); } catch (e) { if (e instanceof Fail && e.status === 409) return { n: null }; throw e; }
+      if (!await save(rm, s, st.n)) return { n: null };
+      after(rm, s);
       return { n: s.n, a };
     }
     case "again": {
-      const me = await auth(b);
-      const rm = await room(b.code);
-      if (seatOf(rm, me.id) < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
-      const st = await loadState(rm.code);
-      if (st && st.state.phase !== "over") return { ok: true };
+      const { room: rm, st, prof } = await load(b.code, b.pid);
+      const me = await authed(b, prof);
+      const seat = seatOf(rm, me.id); if (seat < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
+      if (st && st.state.phase !== "over") return mine(rm, st.state, seat);
       const s = E.newGame(rm.size, rm.tr);
-      if (st) { s.n = st.n + 1; await save(rm, s, st.n); } else await save(rm, s, null);
-      return { ok: true };
+      if (st) s.n = st.n + 1;
+      if (!await save(rm, s, st ? st.n : null)) throw new Fail("Jemand war schneller", 409);
+      after(rm, s);
+      return mine(rm, s, seat);
     }
     case "hint": {
-      const me = await auth(b);
-      const rm = await room(b.code);
+      const { room: rm, st, prof } = await load(b.code, b.pid);
+      const me = await authed(b, prof);
       const seat = seatOf(rm, me.id); if (seat < 0) throw new Fail("Du sitzt nicht in diesem Raum", 403);
-      const st = await loadState(rm.code); if (!st) return { a: null };
+      if (!st) return { a: null };
       return { a: E.decide(E.clone(st.state), seat, "hard") };
     }
   }
