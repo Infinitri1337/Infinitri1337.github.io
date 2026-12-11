@@ -241,8 +241,12 @@ table.rank{width:100%;border-collapse:collapse;font-size:14px}
 .acts button{min-width:104px}.acts .sm{min-width:0;padding:0 14px;background:#0003;color:var(--ink)}
 .emo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:0 10px 6px}
 .emo button{min-height:36px;font-size:14px;padding:0 12px;background:#0004;color:var(--ink);border-radius:18px}
-.hand{display:flex;justify-content:center;align-items:flex-end;height:calc(var(--cw)*1.4 + 62px + env(safe-area-inset-bottom));padding:0 10px calc(30px + env(safe-area-inset-bottom));touch-action:none;--ov:0px}
-.hand .card+.card{margin-left:var(--ov)}
+.hand{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:calc(var(--cw)*1.4 + 54px + env(safe-area-inset-bottom));padding:0 10px calc(22px + env(safe-area-inset-bottom));touch-action:none}
+.hand.two{height:calc(var(--cw)*1.4 + 54px + var(--hw,var(--cw))*.62 + env(safe-area-inset-bottom))}
+.hrow{display:flex;justify-content:center;align-items:flex-end;--ov:0px}
+.hrow .card{--cw:var(--hw,clamp(48px,13.5vw,76px))}
+.hrow .card+.card{margin-left:var(--ov)}
+.hrow+.hrow{margin-top:calc(var(--hw,var(--cw))*-.78)}
 .hand .card{transform:translateY(calc(var(--y,0px) + var(--lift,0px))) rotate(var(--r,0deg));transform-origin:50% 140%;transition:transform .15s,filter .15s}
 .hand .card.ok{--lift:-12px}.hand .card.no{filter:brightness(.7)}
 .hand .card.sel{--lift:-28px;outline:3px solid var(--gold)}
@@ -263,7 +267,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:14px}
   </div>
   <div class="status" id="status" aria-live="polite"></div>
   <div class="emo" id="emo" hidden></div>
-  <div class="acts"><button class="ghost" id="bTake" hidden>Nehmen</button><button id="bTrans" hidden>Schieben</button><button class="pri" id="bDone" hidden>Bito</button><button class="sm" id="bHint" hidden>Tipp</button><button class="sm" id="bEmo" hidden>Sagen</button></div>
+  <div class="acts"><button class="ghost" id="bTake" hidden>Nehmen</button><button id="bTrans" hidden>Schieben</button><button class="pri" id="bDone" hidden>Bito</button><button class="sm" id="bSort" hidden aria-label="Karten sortieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span id="sortT">Nach Wert</span></button><button class="sm" id="bEmo" hidden>Sagen</button></div>
   <div class="hand" id="hand"></div>
   <div class="bub m" id="bubM" hidden></div>
   <div class="over" id="over" hidden><div class="box"><h2 id="overT"></h2><p id="overP"></p><div class="row"><button class="pri" id="bAgain">Nochmal</button><button class="ghost" id="bLeave">Menü</button></div></div></div>
@@ -514,18 +518,21 @@ function render(){
   const hi=hint&&hint.n===v.n?hint:null;
   $('table').innerHTML=v.t.map((x,i)=>`<div class="pair ${tg[i]||hi&&hi.i===i?'tgt':''}" data-t="${i}">${cardHTML(x.a)}${x.d?cardHTML(x.d,'d'):''}</div>`).join('');
   // Hand
-  const hand=[...v.hand].sort((a,b)=>(su(a)===v.ts)-(su(b)===v.ts)||SUITS.indexOf(su(a))-SUITS.indexOf(su(b))||rk(a)-rk(b));
+  const hand=sortHand(v.hand,v.ts);
   const can=c=>myTurn&&(E.canAttack(ps,me,c)||ps.t.some((x,i)=>E.canDefend(ps,me,c,i))||E.canTransfer(ps,me,c));
-  const n=hand.length,mid=(n-1)/2,step=Math.min(6,44/Math.max(n,1));
-  $('hand').innerHTML=hand.map((c,i)=>{const o=i-mid;return cardHTML(c,(sel===c?'sel ':'')+(hi&&hi.c===c?'hint ':'')+(myTurn?(can(c)?'ok':'no'):''),`style="--r:${(o*step).toFixed(1)}deg;--y:${(o*o*step*.22).toFixed(1)}px"`,'button')}).join('');
-  const hw=$('hand').clientWidth-20,cw=$('hand').firstElementChild?$('hand').firstElementChild.offsetWidth:60;
-  $('hand').style.setProperty('--ov',n>1?Math.min(-cw*.18,(hw-cw*n)/(n-1))+'px':'0px');
+  // Fächer: bei vielen Karten kleiner und flacher, ab 15 Karten zwei Reihen
+  const n=hand.length,two=n>=15,rows=two?[hand.slice(0,Math.ceil(n/2)),hand.slice(Math.ceil(n/2))]:[hand];
+  const base=Math.min(76,Math.max(48,innerWidth*.135)),hw=base*(n<=8?1:two?.8:n<=11?.9:.84);
+  const H=$('hand');H.classList.toggle('two',two);H.style.setProperty('--hw',hw.toFixed(1)+'px');
+  H.innerHTML=rows.map(row=>{const m=row.length,mid=(m-1)/2,step=Math.min(5,(two?20:30)/Math.max(m,1));
+    return `<div class="hrow">${row.map((c,i)=>{const o=i-mid;return cardHTML(c,(sel===c?'sel ':'')+(myTurn?(can(c)?'ok':'no'):''),`style="--r:${(o*step).toFixed(1)}deg;--y:${Math.min(12,o*o*step*.12).toFixed(1)}px"`,'button')}).join('')}</div>`}).join('');
+  const avail=H.clientWidth-24-hw*.75; // Platz für die schräg gestellten Außenkarten
+  H.querySelectorAll('.hrow').forEach(r=>{const m=r.children.length;r.style.setProperty('--ov',m>1?Math.min(-hw*.2,(avail-hw*m)/(m-1))+'px':'0px')});
   // Knöpfe
   $('bTake').hidden=!(myTurn&&E.canTake(ps,me));
   $('bTrans').hidden=!(myTurn&&sel!=null&&E.canTransfer(ps,me,sel));
   const dn=$('bDone');dn.hidden=!(myTurn&&E.canPass(ps,me));dn.textContent=v.phase==='take'?'Fertig – nimm!':me===v.att&&v.N===2?'Bito':'Passen';
-  dn.classList.toggle('hint',!!(hi&&hi.t==='pass'));$('bTake').classList.toggle('hint',!!(hi&&hi.t==='take'));
-  $('bHint').hidden=!(myTurn&&v.phase!=='over');
+  $('bSort').hidden=!(v.phase!=='over'&&v.hand.length>1);$('sortT').textContent=sortMode==='suit'?'Nach Wert':'Nach Farbe';
   $('bEmo').hidden=!(mode==='online'&&R);if($('bEmo').hidden)$('emo').hidden=true;
   // Status
   const nm=s=>s===me?'Du':names[s]||'?';
@@ -625,13 +632,10 @@ addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
 $('bTake').onclick=()=>act({t:'take'});
 $('bDone').onclick=()=>act({t:'pass'});
 $('bTrans').onclick=()=>{const c=sel;act({t:'transfer',c})};
-$('bHint').onclick=async()=>{
-  if(!myTurnNow())return;let a=null;
-  if(mode==='bot')a=E.decide(E.clone(S),me,'hard');else{try{a=(await call('hint',{code})).a}catch(e){}}
-  if(!a)return toast('Kein Tipp gerade');
-  hint={n:V.n,t:a.t,c:a.c,i:a.i,txt:a.t==='attack'?`${lab(a.c)} spielen`:a.t==='defend'?`${lab(V.t[a.i].a)} mit ${lab(a.c)} schlagen`:a.t==='transfer'?`mit ${lab(a.c)} schieben`:a.t==='take'?'lieber nehmen':'passen'};
-  sel=a.t==='defend'?a.c:null;render();
-};
+// Sortieren: nach Farbe (Trümpfe rechts) oder nach Wert (Trümpfe rechts) – die Karten gleiten an ihren neuen Platz
+let sortMode=store.get('durak.sort')||'suit';
+function sortHand(h,ts){return [...h].sort(sortMode==='rank'?(a,b)=>(su(a)===ts)-(su(b)===ts)||rk(a)-rk(b)||SUITS.indexOf(su(a))-SUITS.indexOf(su(b)):(a,b)=>(su(a)===ts)-(su(b)===ts)||SUITS.indexOf(su(a))-SUITS.indexOf(su(b))||rk(a)-rk(b))}
+$('bSort').onclick=()=>{sortMode=sortMode==='suit'?'rank':'suit';store.set('durak.sort',sortMode);sfx('fan',.6);toast(sortMode==='suit'?'Nach Farbe sortiert':'Nach Wert sortiert');render()};
 
 // ---------- Computer-Spiel (läuft komplett auf dem Gerät, auch offline) ----------
 function botScore(){try{const o=JSON.parse(store.get('durak.score'));if(o&&typeof o.w==='number')return{w:o.w|0,l:o.l|0,d:o.d|0}}catch(e){}return{w:0,l:0,d:0}}
