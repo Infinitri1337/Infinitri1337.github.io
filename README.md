@@ -10,3 +10,5 @@ Das russische Kartenspiel als Web-App fürs Handy.
 - Profile, Rangliste und Bilanz gegen jeden Freund
 
 `durak/engine.js` ist der gemeinsame Regelkern für App und Server. Der Server-Code liegt zur Ansicht in `server/`.
+
+Kartengeräusche: „Casino Audio“ von Kenney (www.kenney.nl), Lizenz CC0.

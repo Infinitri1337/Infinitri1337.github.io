@@ -275,17 +275,41 @@ function confetti(){
   for(let i=0;i<46;i++){const d=document.createElement('i');d.style.cssText=`position:fixed;left:${Math.random()*100}vw;top:-12px;width:8px;height:12px;background:${cols[i%4]};border-radius:2px`;fx.append(d);
     d.animate([{transform:'translateY(0) rotate(0)'},{transform:`translate(${(Math.random()-.5)*120}px,${innerHeight+40}px) rotate(${Math.random()*720}deg)`}],{duration:1400+Math.random()*900,delay:Math.random()*300,easing:'cubic-bezier(.3,.6,.6,1)'}).onfinish=()=>d.remove()}
 }
+// Echte Kartengeräusche (Kenney „Casino Audio“, CC0) – vorgeladen, damit sie ohne Verzögerung spielen
+const SFX={place:['card-place-1','card-place-2','card-place-3','card-place-4'],slide:['card-slide-1','card-slide-2','card-slide-3','card-slide-4'],shove:['card-shove-1','card-shove-2'],fan:['card-fan-1'],shuffle:['card-shuffle']};
+const sbuf={};let sload=null,slast={};
+function actx(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C()}return ac}
+function loadSfx(){
+  if(sload)return sload;const c=actx();if(!c)return Promise.resolve();
+  sload=Promise.all(Object.values(SFX).flat().map(async n=>{try{const r=await fetch('sounds/'+n+'.mp3');const b=await r.arrayBuffer();sbuf[n]=await new Promise((ok,no)=>{const pr=c.decodeAudioData(b,ok,no);if(pr&&pr.then)pr.then(ok,no)})}catch(e){}}));
+  return sload;
+}
+function sfx(kind,vol){
+  if(!snd)return;const c=actx();if(!c)return;
+  try{if(c.state==='suspended')c.resume();
+    const list=SFX[kind].filter(n=>sbuf[n]);if(!list.length){loadSfx();return}
+    // nicht zweimal dasselbe hintereinander, leicht variierte Tonhöhe – klingt natürlicher
+    let n=pick(list);if(list.length>1&&n===slast[kind])n=list[(list.indexOf(n)+1)%list.length];slast[kind]=n;
+    const src=c.createBufferSource(),g=c.createGain();src.buffer=sbuf[n];src.playbackRate.value=.94+Math.random()*.12;
+    g.gain.value=(vol||1)*(.85+Math.random()*.15);src.connect(g).connect(c.destination);src.start();
+  }catch(e){}
+}
+// iPhone & Co. erlauben Ton erst nach einer Berührung: dann aufwecken und laden
+addEventListener('pointerdown',()=>{const c=actx();if(c&&c.state==='suspended')c.resume();loadSfx()},{passive:true});
+loadSfx();
 function effects(v){
-  const p=last;last={g:v.g,n:v.n,t:v.t.length,phase:v.phase,turn:E.turnOf(pseudo(v)),out:v.out.length};
-  if(!p||p.g!==v.g||v.n<=p.n)return;
+  const tc=v.t.reduce((a,x)=>a+(x.d?2:1),0),dc=v.t.filter(x=>x.d).length;
+  const p=last;last={g:v.g,n:v.n,tc,dc,phase:v.phase,turn:E.turnOf(pseudo(v)),out:v.out.length};
+  if(!p||p.g!==v.g){if(v.phase!=='over'&&!v.t.length)sfx('shuffle',.8);return}
   if(v.phase==='over'&&p.phase!=='over'){
     if(v.loser===me){tone([[392,.18],[330,.18],[262,.35]]);buzz([80,60,80]);if(mode==='bot')botSay(firstBot(),['Durak!','Hehe. Durak.'])}
     else{tone([[523,.12],[659,.12],[784,.12],[1047,.3]]);buzz(40);if(v.loser!==-1)confetti()}
     return;
   }
   if(v.out.length>p.out&&v.out.includes(me)&&!p.outMe)tone([[523,.1],[784,.2]]);
-  if(v.t.length&&(v.t.length!==p.t||v.phase===p.phase))tone([[v.msg==='trans'?520:340,.07,'square']]);
-  else if(!v.t.length&&p.t){v.msg==='bito'?tone([[440,.08],[660,.12]]):tone([[220,.12],[165,.2]])}
+  // nach Tischkarten unterscheiden: gedeckt = Rutschen, angegriffen/geschoben = Hinlegen, Bito = Zusammenschieben, Nehmen = Auffächern
+  if(tc>p.tc)sfx(dc>p.dc?'slide':'place');
+  else if(!tc&&p.tc)sfx(v.msg==='bito'?'shove':'fan');
   if(p.turn!==me&&last.turn===me&&mode==='online'){buzz(25);if(document.hidden)document.title='• Du bist dran – Durak'}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title='Durak'});
