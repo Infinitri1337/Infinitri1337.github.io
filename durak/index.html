@@ -499,6 +499,14 @@ function flip(before,Rr,v){
 }
 
 // ---------- Darstellung ----------
+// Warum Schieben gerade nicht geht, obwohl ich eine passende Karte hätte
+function noTransfer(ps){
+  if(!ps.tr||ps.phase!=='play'||!ps.t.length||!ps.t.every(x=>!x.d&&rk(x.a)===rk(ps.t[0].a)))return '';
+  const mine=ps.h[me].filter(c=>rk(c)===rk(ps.t[0].a));if(!mine.length||mine.some(c=>E.canTransfer(ps,me,c)))return '';
+  if(ps.t.length>=6)return 'Schieben geht nicht: Es liegen schon 6 Karten';
+  const nx=E.nextFoe(ps,me),n=ps.h[nx].length,need=ps.t.length+1;
+  return n<need?`Schieben geht nicht: ${nx===me?'':(names[nx]||'Der Nächste')+' hat nur '+n+(n===1?' Karte':' Karten')+', müsste aber '+need+' decken'}`:'';
+}
 const myTurnNow=()=>V&&V.phase!=='over'&&E.canAct(pseudo(V),me)&&!busy;
 let msel=[];
 function maxAdd(ps){const d=ps.h[ps.def].length,u=ps.t.filter(x=>!x.d).length;return ps.t.length?Math.min(Math.min(6,ps.defStart)-ps.t.length,d-u):Math.min(6,ps.defStart,d)}
@@ -571,7 +579,7 @@ function render(){
   if(v.phase==='over')st='Spiel vorbei';
   else if(v.out.includes(me))st=`Du bist raus – ${nm(turn)} ist dran`;
   else if(myTurn){
-    if(me===v.def){st=sel!=null?(E.canTransfer(ps,me,sel)?'Angriffskarte antippen oder Schieben':'Jetzt die Angriffskarte antippen'):'Verteidige! Karte auf die Angriffskarte ziehen';sub='Höher in gleicher Farbe oder Trumpf '+SY[v.ts]+(v.tr&&v.t.every(x=>!x.d)?' – oder gleichen Wert schieben':'')}
+    if(me===v.def){st=sel!=null?(E.canTransfer(ps,me,sel)?'Angriffskarte antippen oder Schieben':'Jetzt die Angriffskarte antippen'):'Verteidige! Karte auf die Angriffskarte ziehen';sub='Höher in gleicher Farbe oder Trumpf '+SY[v.ts]+(v.hand.some(c=>E.canTransfer(ps,me,c))?' – oder gleichen Wert schieben':'');const why=noTransfer(ps);if(why)sub=why}
     else if(!v.t.length){st=`Du greifst ${nm(v.def)} an`;sub=msel.length?'Weitere gleiche Karten antippen oder „legen“':'Karte antippen oder ziehen – gleiche Werte gehen zusammen'}
     else{st=v.phase==='take'?`${nm(v.def)} nimmt – noch etwas draufwerfen?`:v.t.some(x=>!x.d)?`${nm(v.def)} verteidigt – du kannst dazulegen`:'Alles gedeckt – dazulegen oder Bito';sub='Nur Werte, die schon auf dem Tisch liegen'}
   }else if(busy)st='…';
