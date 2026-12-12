@@ -341,7 +341,7 @@ const SY={s:'♠',h:'♥',d:'♦',c:'♣'},RN={11:'B',12:'D',13:'K',14:'A'},SUIT
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SB_URL='https://hfpxzetxjunoqcpnhhxh.supabase.co',SB_KEY='sb_publishable_Udguv1M5pDD1qFgrGKrW9Q_jK68cleS';
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-const EMO=['Gut gespielt!','Glück gehabt …','Nimm das!','Schmeckt’s?','Alles einpacken, bitte!','Trumpf ist Trumpf.','War das alles?','Gleich zeig ich auf dich.','Zu langsam!','Na warte!','Uff …','Revanche?'];
+const EMO=['Schmeckt’s?','Friss!','Heul leise.','Zu langsam, Opa!','Mehr hast du nicht?','Trumpf, du Lauch!','Ich seh den Finger schon.','Na, schwitzt du?','Danke fürs Mischen, Durak.','Autsch. Okay.','Glück gehabt, Freundchen.','Das gibt Rache!','Respekt. Ausnahmsweise.','Revanche, du Feigling?'];
 const LVLN={easy:'locker',normal:'',hard:'Profi'};
 // Zustand
 let mode=null;          // 'bot' | 'online'
@@ -462,13 +462,13 @@ function pointAt(seat){
 let overG=null,overHold=false;
 function botSay(seat,list){if(seat<0)return;setTimeout(()=>bubble(seat,pick(list)),250)}
 const TAUNT={
-  botTakes:['Hmpf.','Nur geliehen!','Sammle ich halt.','Das merk ich mir.','Die wollte ich eh.'],
-  botTrans:['Zurück an Absender!','Schieb, schieb!','Nicht mit mir.','Deins!'],
-  youTake:['Schmeckt’s?','Guten Appetit!','Alles einpacken, bitte!','Tüte dazu?','Lecker, oder?'],
-  botBito:['Zu leicht.','War das alles?','Gähn.','Mehr hast du nicht?'],
-  youBito:['Glück gehabt …','Na warte!','Hm.','Noch.'],
-  youDurak:['DURAK! DURAK!','Da zeig ich doch glatt auf dich.','Hehe. Durak.','Übung macht den Meister …','Steht dir gut!'],
-  botDurak:['Unfair!','Glück gehabt …','Das nächste Mal!','Ich will Revanche!']
+  botTakes:['Nur geliehen, Freundchen!','Ich sammle. Für dich.','Das kriegst du doppelt zurück.','Pff. Wollte ich eh.','Lach nicht so blöd.'],
+  botTrans:['Zurück an Absender!','Dein Problem, nicht meins.','Nicht mit mir, Kollege.','Hier, halt mal.'],
+  youTake:['Schmeckt’s?','Friss, Vogel!','Einpacken, bitte. Alle.','Tüte dazu?','Brauchst du noch ’ne Hand?','Sammelst du die?','Mahlzeit!'],
+  botBito:['Zu leicht.','War das dein Ernst?','Gähn.','Mehr hast du nicht?','Meine Oma greift härter an.','Süß.'],
+  youBito:['Anfängerglück.','Freu dich nicht zu früh.','Na warte, Bürschchen.','Hmpf. Noch.','Genieß es. Kurz.'],
+  youDurak:['DURAK! DURAK! DURAK!','Guck mal, ein Durak!','Steht dir ausgezeichnet.','Soll ich’s dir aufmalen?','Hast du’s mit Halma probiert?','Der Finger lügt nicht.','Nochmal? Ich hab Zeit.'],
+  botDurak:['Schiebung!','Das Deck war gezinkt.','Zählt nicht, ich war abgelenkt.','Pures Glück, du Lauch.','Revanche. Sofort.']
 };
 let tauntAt=0;
 function taunt(seat,kind,force){if(mode!=='bot'||seat<0||!bots[seat])return;const t=Date.now();if(!force&&(t-tauntAt<2200||Math.random()>.55))return;tauntAt=t;botSay(seat,TAUNT[kind])}
